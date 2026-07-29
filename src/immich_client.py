@@ -4,7 +4,6 @@ import requests
 from typing import Iterator, List, Optional
 import logging
 
-
 logger = logging.getLogger("immich_client")
 
 
