@@ -1,0 +1,11 @@
+project: immich-highlights
+python: "3.14"
+dependencies:
+  requests: "*"
+  pillow: "*"
+  opencv-python-headless: "*"
+  imagehash: "*"
+  piexif: "*"
+  APScheduler: "*"
+  python-dotenv: "*"
+  ultralytics: "*"

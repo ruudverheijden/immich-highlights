@@ -1,0 +1,16 @@
+{
+  "metadata": {
+    "created_by": "migration-script",
+    "python": "3.14"
+  },
+  "packages": {
+    "requests": "*",
+    "pillow": "*",
+    "opencv-python-headless": "*",
+    "imagehash": "*",
+    "piexif": "*",
+    "APScheduler": "*",
+    "python-dotenv": "*",
+    "ultralytics": "*"
+  }
+}
