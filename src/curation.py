@@ -91,7 +91,7 @@ def recalculate_cached_score(
 
     try:
         score_details = calculate_score_details(inputs, scoring_config)
-    except (KeyError, TypeError, ValueError):
+    except KeyError, TypeError, ValueError:
         logger.debug("Cached scoring inputs for photo %s are incomplete", asset_id)
         return None
 

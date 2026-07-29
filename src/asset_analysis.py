@@ -55,7 +55,7 @@ def normalize_immich_face(face: dict, image_size: tuple[int, int]) -> dict | Non
     try:
         scale_x = image_width / float(source_width)
         scale_y = image_height / float(source_height)
-    except (TypeError, ValueError, ZeroDivisionError):
+    except TypeError, ValueError, ZeroDivisionError:
         return None
 
     try:
@@ -81,7 +81,7 @@ def normalize_immich_face(face: dict, image_size: tuple[int, int]) -> dict | Non
             y = float(face["y"]) * scale_y
             width = float(face["width"]) * scale_x
             height = float(face["height"]) * scale_y
-    except (KeyError, TypeError, ValueError):
+    except KeyError, TypeError, ValueError:
         return None
 
     normalized = {
@@ -126,7 +126,7 @@ def normalize_rating(rating):
         return None
     try:
         normalized = int(rating)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return None
     if 1 <= normalized <= 5:
         return normalized
@@ -143,7 +143,7 @@ def parse_exposure_seconds(exposure):
             num, den = exposure.split("/")
             return float(num) / float(den)
         return float(exposure)
-    except (TypeError, ValueError, ZeroDivisionError):
+    except TypeError, ValueError, ZeroDivisionError:
         return None
 
 

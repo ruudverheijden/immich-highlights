@@ -1,7 +1,7 @@
 FROM python:3.14-slim
 WORKDIR /app
-COPY uv.yaml uv.lock /app/
-RUN python -m pip install --upgrade pip && pip install --no-cache-dir uv && uv install --no-dev --locked
+COPY pyproject.toml uv.lock /app/
+RUN python -m pip install --upgrade pip && pip install --no-cache-dir uv && uv sync --no-dev
 COPY albums.toml.example /app/albums.toml
 COPY content_filters.toml.example /app/content_filters.toml
 COPY scoring.toml.example /app/scoring.toml
