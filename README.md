@@ -422,11 +422,10 @@ URLs. Use `--no-download-thumbnails` if you prefer direct Immich thumbnail URLs.
 ## Local Development
 
 Docker is the recommended way to run the service as an end user. For local
-development, use a virtual environment:
+development, use `uv` to manage the Python environment and dependencies:
 
 ```bash
-python -m venv .venv
-source .venv/bin/activate
+python -m pip install --upgrade pip
 pip install uv
 uv sync --extra dev
 ```
@@ -448,15 +447,15 @@ cp scoring.toml.example scoring.toml
 Run once:
 
 ```bash
-python src/app.py
+uv run python src/app.py
 ```
 
 Run checks:
 
 ```bash
-.venv/bin/black .
-.venv/bin/flake8 .
-.venv/bin/python -m pytest
+uv run black .
+uv run flake8 .
+uv run python -m pytest
 ```
 
 Run the golden-image scoring benchmark:
