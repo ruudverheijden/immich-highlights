@@ -37,8 +37,7 @@ def test_load_album_rules_reads_custom_toml_config(tmp_path):
     """Users should be able to change generated albums without code changes."""
     album_config_path = tmp_path / "albums.toml"
     content_filter_config_path = tmp_path / "content_filters.toml"
-    album_config_path.write_text(
-        """
+    album_config_path.write_text("""
 [[albums]]
 name = "Highlights: Weekend"
 bucket = "weekend"
@@ -53,10 +52,8 @@ bucket = "disabled"
 window_days = 10
 limit = 5
 enabled = false
-""".strip()
-    )
-    content_filter_config_path.write_text(
-        """
+""".strip())
+    content_filter_config_path.write_text("""
 [[content_filters]]
 label = "screenshot"
 query = "screenshot"
@@ -70,8 +67,7 @@ label = "disabled"
 query = "disabled"
 penalty = -5
 enabled = false
-""".strip()
-    )
+""".strip())
     now = datetime(2026, 6, 25, 12, 0, tzinfo=timezone.utc)
 
     rules = load_album_rules(
@@ -103,15 +99,13 @@ enabled = false
 def test_load_album_rules_uses_env_default_max_candidates(tmp_path):
     """Albums can omit max_candidates and inherit the runtime default."""
     config_path = tmp_path / "albums.toml"
-    config_path.write_text(
-        """
+    config_path.write_text("""
 [[albums]]
 name = "Highlights: Recent"
 bucket = "recent"
 window_days = 14
 limit = 12
-""".strip()
-    )
+""".strip())
 
     rules = load_album_rules(str(config_path), default_max_candidates=77)
 
@@ -121,15 +115,13 @@ limit = 12
 def test_load_album_config_uses_default_filters_when_filter_file_is_missing(tmp_path):
     """Albums and content filters are separate config files."""
     config_path = tmp_path / "albums.toml"
-    config_path.write_text(
-        """
+    config_path.write_text("""
 [[albums]]
 name = "Highlights: Recent"
 bucket = "recent"
 window_days = 14
 limit = 12
-""".strip()
-    )
+""".strip())
 
     _rules, content_filters = load_album_config(str(config_path))
 
@@ -162,16 +154,14 @@ def test_load_album_rules_falls_back_to_defaults_when_file_is_missing(tmp_path):
 def test_load_album_rules_rejects_invalid_values(tmp_path):
     """Bad album config should fail loudly at startup."""
     config_path = tmp_path / "albums.toml"
-    config_path.write_text(
-        """
+    config_path.write_text("""
 [[albums]]
 name = "Broken"
 bucket = "broken"
 window_days = "7"
 limit = 15
 enabled = "true"
-""".strip()
-    )
+""".strip())
 
     with pytest.raises(ValueError, match="enabled"):
         load_album_rules(str(config_path))
@@ -180,14 +170,12 @@ enabled = "true"
 def test_load_content_filters_rejects_invalid_content_filter(tmp_path):
     """Bad content filter config should fail loudly at startup."""
     config_path = tmp_path / "content_filters.toml"
-    config_path.write_text(
-        """
+    config_path.write_text("""
 [[content_filters]]
 label = "screenshot"
 query = "screenshot"
 penalty = "bad"
-""".strip()
-    )
+""".strip())
 
     with pytest.raises(ValueError, match="penalty"):
         load_content_filters(str(config_path))
@@ -208,15 +196,13 @@ def test_load_album_config_rejects_invalid_optional_content_filter_fields(
 ):
     """Optional content-filter fields should fail loudly when mistyped."""
     config_path = tmp_path / "content_filters.toml"
-    config_path.write_text(
-        f"""
+    config_path.write_text(f"""
 [[content_filters]]
 label = "screenshot"
 query = "screenshot"
 penalty = -40
 {field} = {value}
-""".strip()
-    )
+""".strip())
 
     with pytest.raises(ValueError, match=field):
         load_content_filters(str(config_path))

@@ -1,8 +1,0 @@
-requests
-pillow
-opencv-python-headless
-imagehash
-piexif
-APScheduler
-python-dotenv
-ultralytics

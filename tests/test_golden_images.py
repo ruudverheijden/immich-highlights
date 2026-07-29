@@ -4,7 +4,6 @@ from pathlib import Path
 
 from tools.evaluate_golden_images import evaluate_manifest, render_report
 
-
 MANIFEST = Path("tests/golden_images/manifest.toml")
 
 

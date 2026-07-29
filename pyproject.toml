@@ -1,0 +1,21 @@
+[project]
+name = "immich-highlights"
+version = "0.1.0"
+requires-python = ">=3.14"
+dependencies = [
+  "requests",
+  "Pillow",
+  "opencv-python-headless",
+  "imagehash",
+  "piexif",
+  "APScheduler",
+  "python-dotenv",
+  "ultralytics",
+]
+
+[project.optional-dependencies]
+dev = [
+  "black",
+  "flake8",
+  "pytest",
+]

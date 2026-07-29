@@ -427,7 +427,8 @@ development, use a virtual environment:
 ```bash
 python -m venv .venv
 source .venv/bin/activate
-pip install -r requirements.txt
+pip install uv
+uv sync --extra dev
 ```
 
 Copy and configure `.env`:
