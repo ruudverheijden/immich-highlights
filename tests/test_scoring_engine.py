@@ -225,3 +225,7 @@ def test_calculate_score_details_keeps_inputs_and_components():
     assert "exif" not in score_details["inputs"]
     assert score_details["inputs"]["iso"] == 6400
     assert score_details["inputs"]["content_labels"] == ["screenshot"]
+
+
+def test_packaged_scoring_defaults_match_python():
+    assert load_scoring_config("scoring.toml.example") == ScoringConfig()

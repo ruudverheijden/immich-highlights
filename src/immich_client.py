@@ -174,17 +174,17 @@ class ImmichClient:
         taken_before: Optional[str] = None,
     ) -> Iterator[dict]:
         """Yield assets page-by-page until Immich has no next page."""
+        # A page number is relative to the original page size, even on the last page.
+        if max_assets is not None:
+            if max_assets <= 0:
+                return
+            page_size = min(page_size, max_assets)
         page = 1
         yielded = 0
         while True:
-            # Trim the final request instead of fetching a full page we will ignore.
-            remaining = None if max_assets is None else max_assets - yielded
-            if remaining is not None and remaining <= 0:
-                return
-
             response = self.search_assets(
                 page=page,
-                size=min(page_size, remaining) if remaining else page_size,
+                size=page_size,
                 taken_after=taken_after,
                 taken_before=taken_before,
             )
@@ -212,17 +212,18 @@ class ImmichClient:
         taken_before: Optional[str] = None,
     ) -> Iterator[dict]:
         """Yield smart-search results page-by-page."""
+        # A page number is relative to the original page size, even on the last page.
+        if max_assets is not None:
+            if max_assets <= 0:
+                return
+            page_size = min(page_size, max_assets)
         page = 1
         yielded = 0
         while True:
-            remaining = None if max_assets is None else max_assets - yielded
-            if remaining is not None and remaining <= 0:
-                return
-
             response = self.smart_search_assets(
                 query=query,
                 page=page,
-                size=min(page_size, remaining) if remaining else page_size,
+                size=page_size,
                 taken_after=taken_after,
                 taken_before=taken_before,
             )
