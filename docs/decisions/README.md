@@ -39,3 +39,9 @@ Use the existing Docker example as the common default for duplicate thresholds. 
 Phase 2C choice for SCORE-02. Large originals and small previews gave different Laplacian responses. Use the detector's 640-pixel maximum side for whole-frame measurements. Preserve existing face and portrait crop metrics. Add two configurable, independently reported penalties for low grayscale entropy and high edge density outside detected portraits.
 
 Use the presence of the new technical facts to invalidate older measurements once. Keep the original ranking gate, measured preferences and detector threshold. Freeze scoring inputs separately from the live evaluation to distinguish analysis drift from weight changes. See [verification](../VERIFICATION.md) for individual effects and known tradeoffs.
+
+## 0006 · Share measurements within a pass and score each rule independently
+
+For DATA-01, store matched labels and penalties separately from score outputs, keyed by bucket and asset. Replace candidate rows when a bucket runs. Keep shared metadata and the legacy cache for compatibility. Historical global scores cannot reconstruct previous windows.
+
+Reuse the first metadata, faces and preview measurements for each asset in one synchronous pass. This uses memory proportional to distinct candidates and defers concurrent library edits until the next pass. Reuse a successfully loaded detector for the process. A failed initialization remains retryable. Duplicate reads happen on demand and a failed lookup uses local grouping for that pass.

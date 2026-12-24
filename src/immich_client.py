@@ -2,9 +2,6 @@
 
 import requests
 from typing import Iterator, List, Optional
-import logging
-
-logger = logging.getLogger("immich_client")
 
 
 class ImmichClient:
@@ -44,15 +41,10 @@ class ImmichClient:
         """Parse JSON or raise an error that explains what Immich returned."""
         try:
             return resp.json()
-        except requests.exceptions.JSONDecodeError as e:
-            content_type = resp.headers.get("content-type", "unknown")
-            preview = resp.text[:200].replace("\n", " ")
+        except requests.exceptions.JSONDecodeError:
             raise requests.exceptions.InvalidJSONError(
-                "Immich returned non-JSON response from "
-                f"{resp.url} "
-                f"(status={resp.status_code}, content-type={content_type}): "
-                f"{preview!r}"
-            ) from e
+                f"Immich returned non-JSON data (status={resp.status_code})"
+            ) from None
 
     def _timeline_image_search_payload(self) -> dict:
         """Return the common filters for highlight-eligible image searches."""
@@ -162,9 +154,7 @@ class ImmichClient:
         total = response.get("total")
         if isinstance(total, int):
             return total
-        raise ValueError(
-            f"Immich statistics response is missing integer total: {response}"
-        )
+        raise ValueError("Immich statistics response is missing integer total")
 
     def iter_assets(
         self,
@@ -309,11 +299,6 @@ class ImmichClient:
         resp = self.session.post(url, json=payload, timeout=10)
         resp.raise_for_status()
         result = self._json(resp)
-        logger.info(
-            "Created Immich album '%s' with id=%s",
-            result.get("albumName", name),
-            result.get("id", "unknown"),
-        )
         return result
 
     def get_album(self, album_id: str) -> dict:
@@ -394,7 +379,7 @@ class ImmichClient:
                 str(r.status_code),
             )
         except Exception as e:
-            checks["asset.read"] = (False, str(e))
+            checks["asset.read"] = (False, type(e).__name__)
 
         # asset.statistics
         try:
@@ -409,7 +394,7 @@ class ImmichClient:
                 str(r.status_code),
             )
         except Exception as e:
-            checks["asset.statistics"] = (False, str(e))
+            checks["asset.statistics"] = (False, type(e).__name__)
 
         # album read
         try:
@@ -420,7 +405,7 @@ class ImmichClient:
                 str(r.status_code),
             )
         except Exception as e:
-            checks["album.read"] = (False, str(e))
+            checks["album.read"] = (False, type(e).__name__)
 
         # tag read
         try:
@@ -431,17 +416,10 @@ class ImmichClient:
                 str(r.status_code),
             )
         except Exception as e:
-            checks["tag.read"] = (False, str(e))
+            checks["tag.read"] = (False, type(e).__name__)
 
-        # duplicate.read
-        try:
-            r = self.session.get(self._url("duplicates"), timeout=5)
-            checks["duplicate.read"] = (
-                r.status_code == 200,
-                str(r.status_code),
-            )
-        except Exception as e:
-            checks["duplicate.read"] = (False, str(e))
+        # Avoid fetching all duplicate groups twice. Check on first use.
+        checks["duplicate.read"] = (None, "unchecked")
 
         # face.read needs an asset id, so a generic startup probe would return a
         # false failure on current Immich versions. Per-asset face lookups are

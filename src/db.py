@@ -78,6 +78,16 @@ CREATE TABLE IF NOT EXISTS asset_filter_results (
 CREATE INDEX IF NOT EXISTS idx_asset_filter_results_album_included
 ON asset_filter_results(album_bucket, included);
 
+CREATE TABLE IF NOT EXISTS album_semantic_analysis (
+    asset_id TEXT NOT NULL,
+    album_bucket TEXT NOT NULL,
+    content_labels_json TEXT NOT NULL,
+    content_filter_matches_json TEXT NOT NULL,
+    content_filter_penalty INTEGER NOT NULL,
+    PRIMARY KEY (album_bucket, asset_id),
+    FOREIGN KEY(asset_id) REFERENCES assets(asset_id) ON DELETE CASCADE
+);
+
 CREATE TABLE IF NOT EXISTS asset_scores (
     -- Explainable score output for a specific scoring context.
     asset_id TEXT,
@@ -565,6 +575,8 @@ def upsert_processed_asset(
     rating,
     score_details,
     taken_at=None,
+    *,
+    album_bucket=None,
 ):
     """Store the latest score for an asset, replacing stale scan results."""
     cur = conn.cursor()
@@ -596,7 +608,21 @@ def upsert_processed_asset(
     )
     upsert_technical_analysis(conn, asset_id, checksum, inputs)
     upsert_semantic_analysis(conn, asset_id, checksum, inputs)
-    upsert_asset_score(conn, asset_id, score_details or {})
+    if album_bucket is not None:
+        conn.execute(
+            "INSERT OR REPLACE INTO album_semantic_analysis "
+            "(asset_id, album_bucket, content_labels_json, "
+            "content_filter_matches_json, "
+            "content_filter_penalty) VALUES (?, ?, ?, ?, ?)",
+            (
+                asset_id,
+                album_bucket,
+                json.dumps(inputs.get("content_labels", [])),
+                json.dumps(inputs.get("content_filter_matches", [])),
+                inputs.get("content_filter_penalty", 0),
+            ),
+        )
+    upsert_asset_score(conn, asset_id, score_details or {}, album_bucket or "global")
     conn.commit()
 
 
@@ -680,3 +706,9 @@ def upsert_album_mapping(conn, bucket, album_id, album_name, asset_ids, *, pendi
             "DELETE FROM pending_album_additions WHERE album_id = ?", (album_id,)
         )
         conn.commit()
+
+
+def clear_rule_candidates(conn, bucket):
+    """Replace the current candidate set without touching shared facts or mappings."""
+    for table in ("asset_filter_results", "album_semantic_analysis", "asset_scores"):
+        conn.execute(f"DELETE FROM {table} WHERE album_bucket = ?", (bucket,))

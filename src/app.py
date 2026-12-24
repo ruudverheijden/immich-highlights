@@ -12,6 +12,8 @@ except ImportError:
 
 
 logging.basicConfig(level=LOG_LEVEL)
+# Transport debug logs include private hosts and asset paths.
+logging.getLogger("urllib3").setLevel(logging.ERROR)
 logger = logging.getLogger("scorer")
 
 

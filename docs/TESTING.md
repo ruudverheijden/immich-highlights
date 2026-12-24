@@ -53,3 +53,5 @@ The [CI workflow](../.github/workflows/ci.yml) runs independent Python and Docke
 ## Workflow changes
 
 Check shell syntax with `sh -n tools/test-local`. Validate skill frontmatter, template metadata, relative document links and referenced IDs. Test a passing selector, the full suite and the benchmark. Confirm expected failures propagate. Record changes to the baseline explicitly.
+
+For DATA-01 run `./tools/test-local -k overlapping` to compare both rule orders, independent HTML reports, the ranking limit and an empty rerun. For PRIV-01 check synthetic marker exclusion with `./tools/test-local -k 'overlapping or redacts or invalid_json'`. The Docker smoke test counts reads across three overlapping windows and verifies the score and label join.

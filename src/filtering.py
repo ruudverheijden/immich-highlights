@@ -5,10 +5,18 @@ from dataclasses import dataclass
 
 try:
     from .asset_discovery import get_asset_checksum, get_asset_id, get_asset_taken_at
-    from .db import upsert_asset_filter_result, upsert_asset_record
+    from .db import (
+        clear_rule_candidates,
+        upsert_asset_filter_result,
+        upsert_asset_record,
+    )
 except ImportError:
     from asset_discovery import get_asset_checksum, get_asset_id, get_asset_taken_at
-    from db import upsert_asset_filter_result, upsert_asset_record
+    from db import (
+        clear_rule_candidates,
+        upsert_asset_filter_result,
+        upsert_asset_record,
+    )
 
 
 logger = logging.getLogger("filtering")
@@ -36,6 +44,7 @@ def filter_album_candidates(conn, rule, candidates: list[dict]) -> list[dict]:
         for asset in candidates
         if (decision := filter_album_candidate(rule, asset)) is not None
     ]
+    clear_rule_candidates(conn, rule.bucket)
     for decision in decisions:
         upsert_asset_record(
             conn,
@@ -58,8 +67,7 @@ def filter_album_candidates(conn, rule, candidates: list[dict]) -> list[dict]:
     included = [decision.asset for decision in decisions if decision.included]
     rejected_count = len(decisions) - len(included)
     logger.info(
-        "Filtering album '%s': candidates=%s, included=%s, rejected=%s",
-        rule.name,
+        "Filtering album: candidates=%s, included=%s, rejected=%s",
         len(candidates),
         len(included),
         rejected_count,
@@ -75,10 +83,7 @@ def filter_album_candidate(rule, asset: dict) -> FilterDecision | None:
     """
     asset_id = get_asset_id(asset)
     if not asset_id:
-        logger.warning(
-            "Skipping candidate without an Immich asset id for album '%s'",
-            rule.name,
-        )
+        logger.warning("Skipping a candidate without an Immich asset ID")
         return None
 
     return FilterDecision(

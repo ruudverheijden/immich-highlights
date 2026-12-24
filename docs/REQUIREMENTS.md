@@ -22,8 +22,8 @@ Status follows the latest [verification record](VERIFICATION.md). Implemented me
 | SEL-02 | Measure distinct events and reduce overrepresentation in selected albums. | Planned | Define examples and target before tuning |
 | SYNC-01 | Dry-run leaves server membership and confirmed local mappings unchanged. | Implemented | Simulate then apply with a recording client |
 | SYNC-02 | Repeated successful syncs avoid redundant writes and interrupted changes can recover. | Partial | Existing IDs recover after partial changes. A lost create response without an ID still needs operator review |
-| DATA-01 | Review explains selections separately for intersecting album windows. | Partial | Audit 11, reverse rule order |
+| DATA-01 | Review explains selections separately for intersecting album windows. | Implemented | Reversed windows, SQLite, scoped HTML and empty rerun |
 | QA-01 | Local and hosted checks use the same locked environment and verify Docker startup. | Partial | Phase 2C local suite and packaging pass. Hosted run pending |
-| PRIV-01 | Keep personal data and response bodies out of routine diagnostics. | Partial | Inspect captured logs for synthetic markers |
+| PRIV-01 | Keep personal data and response bodies out of routine diagnostics. | Implemented | Synthetic log markers and invalid upstream JSON |
 
 The open ranking decision concerns equivalent scores. Manual members and empty selections follow decision 0003. Document decisions [here](decisions/README.md) once agreed.

@@ -169,13 +169,8 @@ def test_verify_permissions_checks_asset_statistics():
         },
         "timeout": 5,
     }
-    assert checks["duplicate.read"] == (True, "200")
-    assert client.session.gets[2] == {
-        "url": "http://immich.local/api/duplicates",
-        "params": None,
-        "stream": False,
-        "timeout": 5,
-    }
+    assert checks["duplicate.read"] == (None, "unchecked")
+    assert not any(c["url"].endswith("/duplicates") for c in client.session.gets)
 
 
 def test_verify_permissions_reports_asset_statistics_failure():
@@ -442,3 +437,16 @@ def test_partial_last_page_keeps_offset_stable(monkeypatch, smart):
     args = {"query": "receipt"} if smart else {}
     items = iterator(page_size=4, max_assets=6, **args)
     assert [item["id"] for item in items] == list(range(6))
+
+
+def test_invalid_json_diagnostics_exclude_response_and_url():
+    response = requests.Response()
+    response.url = "https://PRIVATE.example"
+    response.status_code = 502
+    response._content = b"PRIVATE upstream error"
+    client = ImmichClient("https://example.invalid", "", dry_run=True)
+    with pytest.raises(requests.exceptions.InvalidJSONError) as error:
+        client._json(response)
+    assert "502" in str(error.value)
+    assert "PRIVATE" not in str(error.value)
+    assert error.value.__suppress_context__

@@ -97,9 +97,15 @@ def main():
         run(url)
         assert calls.count(thumbnail) == 1
         with sqlite3.connect(os.environ["SCORER_DB_PATH"]) as db:
-            assert db.execute("SELECT asset_id FROM asset_scores").fetchall() == [
-                ("sample",)
-            ]
+            assert set(
+                db.execute(
+                    "SELECT asset_id, album_bucket FROM asset_scores "
+                    "JOIN album_semantic_analysis USING(asset_id, album_bucket)"
+                )
+            ) == {
+                ("sample", bucket)
+                for bucket in ("last-week", "last-month", "last-year")
+            }
             assert db.execute("SELECT COUNT(*) FROM album_mappings").fetchone() == (0,)
             for bucket in ("last-week", "last-month", "last-year"):
                 albums[bucket] = {"old", "manual"}
@@ -111,7 +117,9 @@ def main():
         run(url)
         assert calls.count(thumbnail) == 1
         run(url, "--force-rescore")
-        assert calls.count(thumbnail) == 4
+        assert calls.count(thumbnail) == 2
+        for path in ("/api/assets/sample", "/api/faces", "/api/duplicates"):
+            assert calls.count(("GET", path)) == 3
         assert not any(
             method != "GET" and path.startswith("/api/albums") for method, path in calls
         )

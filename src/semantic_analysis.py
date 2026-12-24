@@ -1,6 +1,7 @@
 """Semantic/user metadata analysis, face facts, and content-filter matching."""
 
 from datetime import timedelta
+from functools import lru_cache
 import logging
 from pathlib import Path
 
@@ -40,20 +41,22 @@ CONTENT_FILTER_MAX_CONTEXT_DAYS = 365
 logger = logging.getLogger("semantic_analysis")
 
 
-def _load_yolo_model():
-    """Load the bundled weights independently of the current directory."""
-    try:
-        from ultralytics import YOLO
-    except ImportError:
-        return None
+@lru_cache(maxsize=1)
+def _build_detector():
+    """Only successful constructions are cached in this single-process worker."""
+    from ultralytics import YOLO
 
+    weights = Path(__file__).resolve().parents[1] / "yolov8n.pt"
+    if not weights.is_file():
+        raise FileNotFoundError(weights)
+    return YOLO(str(weights))
+
+
+def _load_yolo_model():
     try:
-        weights = Path(__file__).resolve().parents[1] / "yolov8n.pt"
-        if not weights.is_file():
-            raise FileNotFoundError(weights)
-        return YOLO(str(weights))
+        return _build_detector()
     except Exception as exc:
-        logger.warning("Unable to load YOLO model: %s", exc)
+        logger.warning("Unable to load YOLO model: %s", type(exc).__name__)
         return None
 
 
@@ -132,7 +135,7 @@ def detect_people_with_yolo(
     except Exception as exc:
         if strict:
             raise
-        logger.warning("YOLO detection failed: %s", exc)
+        logger.warning("YOLO detection failed: %s", type(exc).__name__)
         return []
 
 
@@ -279,16 +282,6 @@ def content_filter_context_window(client, rule, content_filter, log=logger):
             taken_after=taken_after.isoformat(),
             taken_before=taken_before.isoformat(),
         )
-        log.debug(
-            "Content filter '%s' context window for album '%s': "
-            "takenAfter=%s, takenBefore=%s, pool=%s, required=%s",
-            content_filter.label,
-            rule.name,
-            taken_after.isoformat(),
-            taken_before.isoformat(),
-            count,
-            content_filter.min_search_pool,
-        )
         last_window = (taken_after, taken_before)
         last_count = count
         if count >= content_filter.min_search_pool:
@@ -313,26 +306,7 @@ def collect_content_filter_matches(
             log,
         )
         if pool_count < content_filter.min_search_pool:
-            log.info(
-                "Skipping content filter '%s' for album '%s': "
-                "largest context pool has %s assets, required=%s",
-                content_filter.label,
-                rule.name,
-                pool_count,
-                content_filter.min_search_pool,
-            )
             continue
-
-        log.info(
-            "Running content filter '%s' with smart search query=%r for album '%s' "
-            "against context pool of %s assets",
-            content_filter.label,
-            content_filter.query,
-            rule.name,
-            pool_count,
-        )
-        filter_match_count = 0
-        filter_overlap_count = 0
         for rank, asset in enumerate(
             client.iter_smart_search_assets(
                 query=content_filter.query,
@@ -346,17 +320,8 @@ def collect_content_filter_matches(
             asset_id = get_asset_id(asset)
             if not asset_id:
                 continue
-            filter_match_count += 1
             if asset_id not in candidate_asset_ids:
                 continue
-            filter_overlap_count += 1
-            log.debug(
-                "Content filter '%s' rank=%s matched asset %s for album '%s'",
-                content_filter.label,
-                rank,
-                asset_id,
-                rule.name,
-            )
             matches_by_asset_id.setdefault(asset_id, []).append(
                 {
                     "label": content_filter.label,
@@ -365,17 +330,5 @@ def collect_content_filter_matches(
                     "rank": rank,
                 }
             )
-        log.info(
-            "Content filter '%s' returned %s ranked assets and matched %s "
-            "album candidates for album '%s'",
-            content_filter.label,
-            filter_match_count,
-            filter_overlap_count,
-            rule.name,
-        )
-    log.info(
-        "Content filters matched %s unique assets for album '%s'",
-        len(matches_by_asset_id),
-        rule.name,
-    )
+    log.info("Content filters matched %s unique assets", len(matches_by_asset_id))
     return matches_by_asset_id

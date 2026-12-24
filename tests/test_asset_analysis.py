@@ -423,3 +423,28 @@ def test_texture_measures_gray_levels_edges_and_standardized_sharpness():
     assert measured["blur_variance"] == compute_blur_variance(image)
     assert 0 < measured["edge_density"] < 0.1
     assert 1 <= measured["gray_entropy"] < 2
+
+
+def test_detector_retries_failure_and_reuses_loaded_model(monkeypatch):
+    import sys
+    from types import SimpleNamespace
+    from src import semantic_analysis as analysis
+
+    calls = []
+
+    def build(weights):
+        calls.append(weights)
+        if len(calls) == 1:
+            raise OSError("temporarily unavailable")
+        return object()
+
+    monkeypatch.setitem(sys.modules, "ultralytics", SimpleNamespace(YOLO=build))
+    analysis._build_detector.cache_clear()
+    try:
+        assert analysis._load_yolo_model() is None
+        model = analysis._load_yolo_model()
+        assert model is not None
+        assert analysis._load_yolo_model() is model
+        assert len(calls) == 2
+    finally:
+        analysis._build_detector.cache_clear()

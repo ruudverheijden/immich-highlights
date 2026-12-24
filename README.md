@@ -191,6 +191,9 @@ For local development:
 python src/app.py --force-rescore
 ```
 
+A forced pass downloads and measures each distinct candidate once, even
+when several albums include it. Each rule still calculates its own score.
+
 ## Advanced Configuration Files
 
 The Docker image includes default config files inside the container:
@@ -433,6 +436,13 @@ Run it locally:
 python src/export_review.py
 ```
 
+For a specific rule, run `python src/export_review.py --bucket last-week`.
+Use the bucket from your album configuration. This ranks scored candidates
+before applying `--limit` and shows that rule's labels and penalties. The
+default report shows the latest score per photo with per-album status rows.
+Run curation once after upgrading to populate the new tables. Dry-run works
+for scores and leaves confirmed membership unchanged.
+
 Labels you enter in the report are stored only in your browser's local storage.
 The export downloads thumbnails to `review/thumbnails/` using `IMMICH_API_KEY`,
 so the report does not depend on browser authentication or remote thumbnail
@@ -557,7 +567,8 @@ The database now has separate stage-oriented tables alongside the legacy
   contrast, perceptual hash, and portrait quality
 - `semantic_analysis`: user/semantic facts such as rating, faces, location,
   favorites, edited status, and content-filter labels
-- `asset_scores`: explainable score outputs and score components
+- `album_semantic_analysis`: matches, labels and penalties per album and photo
+- `asset_scores`: explainable score outputs and components per album and photo
 - `duplicate_groups` and `duplicate_group_members`: pHash near-duplicate groups
   found after scoring and before final album selection
 

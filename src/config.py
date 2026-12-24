@@ -23,7 +23,7 @@ def parse_base_url_env(name: str, default: str) -> str:
     value = os.getenv(name, default).strip().rstrip("/")
     parsed = urlparse(value)
     if parsed.scheme not in ("http", "https") or not parsed.netloc:
-        raise ValueError(f"{name} must be an http(s) URL, got {value!r}")
+        raise ValueError(f"{name} must be an http(s) URL")
     if (
         not parsed.hostname
         or parsed.username is not None

@@ -46,3 +46,7 @@ On a NAS use the task scheduler with overlapping runs disabled. Keep task logs p
 ## Release handoff
 
 Record the candidate digest, test and CI results, supported architectures, known limitations, data compatibility, recovery evidence and release notes. Check fixture and model redistribution rights. Keep preparation local until publication is requested. See the [release skill](../.agents/skills/immich-highlights-release/SKILL.md).
+
+## Album-specific review after upgrading
+
+Back up SQLite before upgrading. Initialization adds the context table. Run all enabled rules once, using dry-run if appropriate, before inspecting their scores. A forced refresh is unnecessary for this change. Each processed bucket replaces its prior candidate rows. An interruption can leave partial results because writes commit per photo. Repeat a complete pass before reviewing. Disabled buckets can retain older results. Album mappings continue to reflect confirmed writes.

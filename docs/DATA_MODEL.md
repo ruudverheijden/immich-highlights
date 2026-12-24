@@ -8,7 +8,8 @@
 | technical_analysis | asset_id | Preview facts including pHash, brightness, normalized blur, grayscale entropy, edge density and portrait quality |
 | semantic_analysis | asset_id | Faces, user flags, labels, matches and additional detector facts |
 | asset_filter_results | asset_id + album_bucket | Eligibility, reason and context for each rule |
-| asset_scores | asset_id + album_bucket | Final score, raw score and component outputs. The current writer uses global scope |
+| asset_scores | asset_id + album_bucket | Final score, raw score and component outputs per rule |
+| album_semantic_analysis | album_bucket + asset_id | Rule-specific labels, ranked matches and penalty |
 | processed_assets | asset_id | Compatibility cache with EXIF and score details used by the legacy review path |
 | duplicate_groups, duplicate_group_members | group_id and group_id + asset_id | Representative, reason and members, replaced for each bucket |
 | album_mappings | album_id with unique bucket | Remote identity and confirmed generator-owned member IDs |
@@ -18,7 +19,7 @@
 ## How to change the cache
 
 1. Trace the write through upsert_processed_asset and both readers through get_scoring_inputs and legacy score details. Keep raw EXIF outside score details.
-2. Distinguish shared preview facts, mutable asset metadata and bucket-specific relevance. Two overlapping albums may have different labels for the same bytes. Reversing rule order must leave each album explainable. This remains open under DATA-01.
+2. Distinguish shared preview facts, mutable asset metadata and bucket-specific relevance. Two overlapping albums may have different labels for the same bytes. Reversing rule order must leave each album explainable. Use the bucket join for DATA-01. The compatibility cache and shared metadata reflect the latest processing of an asset.
 3. Exercise cold, warm, changed weights, changed metadata and missing facts. Preserve album identity through force-rescore.
 4. Verify review export before retiring compatibility columns. Schema initialization alone cannot evolve an existing table. Document upgrade and restore steps for persistent data.
 

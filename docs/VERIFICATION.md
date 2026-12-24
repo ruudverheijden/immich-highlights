@@ -180,3 +180,14 @@ Dog-portrait, backpack-cyclist and night-city-view entered. The yellow-blue patt
 - Live YOLO evaluation, frozen replay and the network-disabled Linux ARM64 container using packaged scoring.toml produced the same top ten and reported metrics. The container used read-only fixture and evaluator mounts.
 - tools/test-docker highlights-phase2c passed CPU inference, simulated synchronization, dry-run, retry and HTTP failure on ARM64 image a95d397e7382.
 - These 35 images were used for tuning. No independent holdout, private library, hosted CI or phase 2C AMD64 run was evaluated. Results cover ranked fixtures before album deduplication.
+
+## Phase 3 · DATA-01 and PRIV-01 · 24 December 2026
+
+Compared with d234dc9. Initial regression cases exposed missing bucket scores and private markers in diagnostics.
+
+- Automated checks passed in an isolated locked development copy. Black and Flake8 passed. Python pytest passed 158 tests in 19.03 s and tools/test-local passed 158 in 5.34 s.
+- Synthetic SQLite and HTML tests reversed overlapping windows. A ten-point penalty changed the weekly winner only. Both orders retained the correct labels, summaries and scores. An empty weekly rerun preserved monthly candidates. Diagnostic checks covered HTTP failures, invalid JSON and private album and filter markers.
+- Offline Docker simulation passed CPU inference, dry-run, sync, retry and HTTP failure. One shared asset produced three bucket records. Cold, warm and forced passes downloaded 1, 0 and 1 previews respectively. Each pass fetched metadata, faces and duplicate groups once.
+- CPU golden evaluation passed with recall 1.000, one reject and Spearman 0.750. All 35 final scores compared equal. Timed two consecutive manifest evaluations per version in one fresh process per version after imports. First and second wall times were 4.371 and 3.049 seconds before, 4.200 and 2.920 after. Total YOLO constructions fell from 70 to 1. Both passes performed inference. These single measurements exclude network and SQLite costs and do not predict production throughput.
+
+No live Immich calls, hosted CI, NAS deployment or independent preference set were tested.

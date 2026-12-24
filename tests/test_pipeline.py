@@ -151,3 +151,27 @@ def test_missing_credentials_stop_before_database_or_network(monkeypatch):
         monkeypatch.setattr(pipeline, "init_db", lambda path: pytest.fail("opened DB"))
         with pytest.raises(ValueError, match="IMMICH_API"):
             pipeline.create_pipeline_context()
+
+
+def test_pipeline_redacts_http_failure(monkeypatch, caplog):
+    import logging
+
+    caplog.set_level(logging.INFO)
+    monkeypatch.setattr(pipeline, "IMMICH_API_URL", "https://PRIVATE.example")
+    client = SimpleNamespace(
+        verify_permissions=lambda: {"asset.read": (False, "PRIVATE-body")}
+    )
+    monkeypatch.setattr(
+        pipeline, "create_pipeline_context", lambda: PipelineContext(client, None, None)
+    )
+    monkeypatch.setattr(
+        pipeline, "load_pipeline_config", lambda: PipelineConfig([], [], None)
+    )
+
+    def fail(*args):
+        raise requests.Timeout("PRIVATE-message")
+
+    monkeypatch.setattr(pipeline, "run_album_generation_stage", fail)
+    assert pipeline.run_pipeline() is None
+    assert "PRIVATE" not in caplog.text
+    assert "Timeout" in caplog.text

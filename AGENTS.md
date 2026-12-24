@@ -70,6 +70,8 @@ Rules:
 Current modules:
 
 - `src/pipeline.py`: pipeline spine
+- `src/asset_processing.py`: run-local reads and preview reuse
+- `src/review_data.py`: development review queries and summaries
 - `src/curation.py`: per-album candidate selection
 - `src/album_generator.py`: final Immich album sync
 - `src/asset_discovery.py`: Immich metadata synchronization
@@ -90,6 +92,7 @@ Stage tables:
 - `asset_filter_results`: per-album filtering decisions
 - `technical_analysis`: blur, brightness, contrast, pHash, portrait quality
 - `semantic_analysis`: ratings, faces, location, favorites, edits, content labels
+- `album_semantic_analysis`: labels, matches and penalty per bucket and asset
 - `asset_scores`: score outputs only
 - `duplicate_groups`, `duplicate_group_members`: post-scoring duplicate groups
 

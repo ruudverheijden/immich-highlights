@@ -5,8 +5,7 @@ The CLI executes a single synchronous pass. [Requirements](REQUIREMENTS.md) desc
 ```mermaid
 flowchart TD
     CLI[app.py] --> P[pipeline.py]
-    P --> G[album_generator.py per rule]
-    G --> C[curation.py]
+    P --> C[curation.py per rule]
     C --> D[Discovery and filtering]
     D --> S[Smart search and metadata]
     S --> H{Reusable inputs?}
@@ -16,7 +15,8 @@ flowchart TD
     F --> E
     E --> U[Duplicate groups]
     U --> T[Top scored IDs]
-    T --> M[Album manager]
+    T --> G[album_generator.py]
+    G --> M[Album manager]
     M --> I[Immich]
 ```
 
@@ -24,12 +24,12 @@ flowchart TD
 | --- | --- |
 | [app](../src/app.py), [pipeline](../src/pipeline.py) | Parse CLI flags, initialize the shared client, connection and manager, load configuration, orchestrate a pass. Permission probes are advisory. |
 | [album rules](../src/album_rules.py), [discovery](../src/asset_discovery.py), [filtering](../src/filtering.py) | Derive UTC windows, normalize asset identifiers, record per-bucket eligibility. Keep timeline image restrictions in the [client](../src/immich_client.py). |
-| [curation](../src/curation.py) | Coordinate one rule, match content, choose cache or fresh analysis, persist results and request selection. Move reusable logic into stages when changing this coordinator. |
+| [curation](../src/curation.py) | Coordinate one rule and request selection. [Asset processing](../src/asset_processing.py) shares metadata, faces, measurements, identical window counts and the duplicate list across rules in one pass. Each rule refreshes its content matches and scores. |
 | [semantic analysis](../src/semantic_analysis.py), [technical analysis](../src/technical_analysis.py) | Normalize faces before computing portrait quality. Record user signals, detections and image measurements. Reuse image helpers from [asset analysis](../src/asset_analysis.py). |
 | [scoring](../src/scoring_engine.py) | Convert facts and config into explainable scores without I/O. See [scoring contract](SCORING.md). |
 | [duplicates](../src/duplicate_detection.py), [selection](../src/selection.py) | Prefer the highest score per group, then limit the survivors. Event grouping and diversity remain open. |
-| [generator](../src/album_generator.py), [manager](../src/album_manager.py) | The generator currently calls curation before passing selected IDs to the manager. Keep scoring and candidate policy out of sync. The manager reads remote membership, journals intended additions and verifies changes before saving confirmed generator-owned IDs. |
-| [database](../src/db.py), [review](../src/export_review.py) | Persist [stage state](DATA_MODEL.md). Review reads local data separately from a service pass. |
+| [generator](../src/album_generator.py), [manager](../src/album_manager.py) | The pipeline passes the selection to the generator for synchronization. Keep scoring and candidate policy out of sync. The manager reads remote membership, journals intended additions and verifies changes before saving confirmed generator-owned IDs. |
+| [database](../src/db.py), [review](../src/export_review.py) | Persist [stage state](DATA_MODEL.md). The exporter uses [review queries](../src/review_data.py) outside the service pass. |
 
 ## Failure boundaries
 
