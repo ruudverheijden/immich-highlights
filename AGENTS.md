@@ -20,7 +20,8 @@ Python commands are mainly for development and tuning.
   `$immich-highlights-release` for release preparation.
 - Use synthetic responses and temporary SQLite databases. See
   [privacy](docs/PRIVACY.md) before live integration work. Dry-run still
-  requests private data and can change local mappings on affected versions.
+  requests private data and refreshes cached analysis. Preserve confirmed
+  mappings and pending sync state in dry-run.
 
 ## Definition of done
 

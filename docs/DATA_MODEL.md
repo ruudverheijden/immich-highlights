@@ -11,7 +11,8 @@
 | asset_scores | asset_id + album_bucket | Final score, raw score and component outputs. The current writer uses global scope |
 | processed_assets | asset_id | Compatibility cache with EXIF and score details used by the legacy review path |
 | duplicate_groups, duplicate_group_members | group_id and group_id + asset_id | Representative, reason and members, replaced for each bucket |
-| album_mappings | album_id with unique bucket | Remote identity and last locally recorded member IDs |
+| album_mappings | album_id with unique bucket | Remote identity and confirmed generator-owned member IDs |
+| pending_album_additions | album_id | Intended additions recorded before a remote update, cleared on confirmed reconciliation |
 | duplicates, sync_log | legacy pair and log row | Reserved or legacy structures. Do not rely on them as a completed-run ledger |
 
 ## How to change the cache

@@ -137,3 +137,18 @@ RUN-01, RUN-02, RUN-03, CFG-01 and QA-01. Working changes on 1a35bb2, including 
 Both builds used a network for installation. Both runtime suites disabled external networking. Compose rejected the missing URL and forwarded the synthetic URL. CLI help and real CPU inference succeeded. A loopback stub supplied one synthetic asset across three windows. Preview counts were one cold, zero additional warm and three additional forced. SQLite contained the score and no mapping. No album writes were attempted. The simulated discovery HTTP 503 exited 1, reproducing the difference from the earlier CLI that returned zero.
 
 **Remaining scope** — no physical NAS, hosted runner, production scheduler, real Immich server, existing mapping simulation or album write recovery was validated in this phase. Keep SYNC-01, CACHE-01 and SCORE-02 open. Use the disposable trial instructions before touching existing state.
+
+## Phase 2B · 24 December 2026
+
+Working changes on 8beba3b. Six regressions reproduced before implementation covering simulation drift, incomplete addition, interrupted writes, metadata and smart-search pagination, and cached person and metadata facts.
+
+| Check | Result |
+| --- | --- |
+| Focused pytest via tools/test-local | 49 passed across test_album_manager, test_album_generator, test_db, test_immich_client and test_packaged_scoring_defaults_match_python |
+| Black and Flake8 | 36 Python files unchanged in the final isolated check, lint passed |
+| Full python -m pytest and tools/test-local | Both reported 144 passed, 3 failed. Same two helper assertions and golden benchmark as phase 2A. Recall 0.750, three rejects, Spearman 0.504. |
+| ./tools/test-docker highlights-phase2b | Linux ARM64 image 9bd602debeef passed offline CPU inference, cold/warm/forced passes, existing membership sync, repeat and HTTP 503 exit checks |
+
+The loopback HTTP stub retained each manual member across three mapped buckets. Dry-runs did not write to albums or alter confirmed mappings. Two write-enabled simulated passes together issued one PUT and one DELETE per bucket. SQLite tests covered partial additions and removals, restarting after a lost response with a changed selection, missing legacy members, and failed verification after creation with a known ID.
+
+No production server, real album mutation, hosted CI or phase 2B AMD64 rebuild was used. Recovery cannot infer the identity of an album if creation succeeds remotely and no ID reaches local storage. Earlier mapping corruption may require a backup to recover ownership. The per-album review history limitation DATA-01 remains open.

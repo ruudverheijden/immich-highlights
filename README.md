@@ -10,9 +10,9 @@ URL, an API key, and a small persistent database folder.
 
 ## Quick Start With Docker
 
-> **Existing installations** — A dry-run can still change local album
-> mappings. Use a disposable database for evaluation. See
-> [recovery](docs/OPERATIONS.md) if a previous simulation used production data.
+> **Upgrading from an older version** — Back up the database before the
+> first run. If a previous simulation changed the local membership records,
+> follow the [recovery guide](docs/OPERATIONS.md) before enabling writes.
 
 1. Copy the example environment file:
 
@@ -66,7 +66,19 @@ non-timeline and deleted assets, scores the candidates, stores score details in
 SQLite, and syncs each generated album to the current top results.
 
 The generated album mapping is stored locally, so reruns update the same Immich
-albums instead of creating new albums every time.
+albums instead of creating new albums every time. The service reads each
+mapped album before updating it. It adds missing selections, verifies the
+result, then removes obsolete generated members. Other members stay in place,
+even if temporarily selected. An empty selection leaves the album untouched.
+Removing a photo from a generated album does not delete it from your library.
+
+Dry-runs report planned changes and refresh the local analysis cache. They
+leave album membership and mapping records unchanged. Use the existing
+database for a realistic preview of updates to mapped albums.
+
+```bash
+docker compose run --rm -e SCORER_DRY_RUN=true photo-scorer
+```
 
 ## API Key Permissions
 
@@ -150,16 +162,15 @@ still asks Immich for the current album candidates and fetches metadata for each
 candidate, because it needs to know which photos are in the configured time
 windows and whether their checksums changed.
 
-Unchanged photos are not downloaded and analyzed again. If a candidate asset has
-the same checksum and the same content-filter state as the previous run, the
-service reuses the normalized scoring inputs stored in SQLite. It can then
-recalculate the final score cheaply, for example after changing `scoring.toml`,
-without recomputing blur, brightness, contrast, face quality, or portrait
-quality from the image preview.
+Each candidate also gets a face lookup. When the checksum and normalized
+face boxes match, the service reuses preview analysis, including person
+detections. It refreshes ratings, favorites, edits, exposure, location and
+content matches and applies current scoring weights. These changes do not
+require downloading a new preview.
 
-New images, changed checksums and changed content-filter state trigger a new
-preview download. Metadata-only changes can still leave stale ratings and
-favorites in the cache. Incomplete cached inputs can retain an earlier score.
+A missing checksum, changed face data or incomplete cached inputs can cause
+a new download. After replacing detector weights, force a rescan to refresh
+detections. A change to the edited flag alone updates the scoring bonus.
 
 To force a full rescan of the current candidates, run the scorer with
 `--force-rescore`. This ignores cached asset scores and re-downloads/re-analyzes
@@ -342,6 +353,11 @@ matches. Use `min_search_pool` as the reliability knob. Start with
 and tune from there.
 
 ## Scoring Config
+
+Local defaults now match the Docker example for duplicate detection. Without
+an override, pHash distance changes from 6 to 10, burst duration from 2 to 5
+seconds and burst distance from 10 to 14. Set the previous values explicitly
+to keep the earlier local behavior. Docker defaults are unchanged.
 
 Scoring weights and thresholds are configured in `scoring.toml`. Start with
 `scoring.toml.example`, run the service, inspect the review export, and adjust

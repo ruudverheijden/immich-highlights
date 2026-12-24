@@ -31,7 +31,7 @@ Run `./tools/test-docker` from the repository root with Docker Compose v2 and Py
 
 1. [The runner](../tools/test-docker) renders Compose with synthetic variables and no .env, rejects an empty URL and checks the target, dry-run default and restart policy.
 2. It builds the image, inspects the default command and invokes CLI help with the shipped Python.
-3. [The integration harness](../tools/docker_smoke.py) verifies CPU inference with packaged weights and all three TOML files. A loopback HTTP stub serves a synthetic PNG. The CLI must score it, reuse it on a second pass and fetch it again for each of the three forced windows. No album writes are allowed.
+3. [The integration harness](../tools/docker_smoke.py) verifies CPU inference with packaged weights and all three TOML files. A loopback HTTP stub serves a synthetic PNG. The CLI must score it, reuse it on a second pass and fetch it again for each of the three forced windows. The harness seeds three existing album mappings. Dry-runs must preserve these records without album writes. Two subsequent write-enabled runs against the stub must preserve manual additions and issue exactly one addition and removal per album across both passes.
 4. A simulated HTTP 503 must produce exit 1. This covers request failure during discovery. Real server permissions, partial album writes and NAS scheduling need separate checks.
 
 The [CI workflow](../.github/workflows/ci.yml) runs independent Python and Docker jobs. The Python job checks the lockfile, syncs the dev extra and runs the isolated suite including the golden quality gate. Keep existing failures visible. Check hosted logs before claiming remote success.

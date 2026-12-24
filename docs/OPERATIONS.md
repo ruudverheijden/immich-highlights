@@ -1,6 +1,15 @@
 # Operations and release readiness
 
-**Existing mappings remain at risk during dry-run.** The phase 2A image starts offline and Compose forwards the configured URL. SYNC-01 remains open. Use the [trial command](../README.md) with a disposable database. Do not treat a successful simulation as confirmation of remote state.
+Dry-run updates local analysis but leaves the album mappings and pending additions unchanged. A trial with an empty database predicts new albums. Use a copy of existing state to inspect the actual proposed changes.
+
+## Recovering an interrupted album update
+
+- Back up SQLite before upgrading. Initialization adds pending_album_additions automatically. No reset is required. Keep one writer active per database and avoid concurrent edits to an album during a run.
+- For a known album ID the service reads membership before writing. It records intended additions, verifies the selected IDs on the server and only then removes stale managed members. Failed verification stops the run. A subsequent run reads the album again and tries outstanding changes. A manual addition present before selection remains outside managed membership.
+- A missing album or an unreadable membership list stops synchronization. Check album.read permission, server URL and album ID before retrying. Do not clear the database to fix a single mapping.
+- If the create request timed out before returning an ID, pause scheduling and inspect Immich for an existing album before retrying. Album names are ambiguous. A second create could duplicate the first. When an ID was returned and stored, a failed verification can safely resume against that ID.
+- Earlier dry-runs could overwrite the local ownership list. Compare a pre-incident backup with current membership before resuming writes. A missing desired photo will be restored. Extra photos absent from the ownership list are retained because their origin is unknown. A manual photo incorrectly recorded as managed by an earlier release may need manual reconciliation.
+- Review exports use the managed list. Manual additions are visible in Immich and may make the album larger than the rule limit.
 
 ## Scheduling and upgrades
 

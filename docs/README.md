@@ -19,7 +19,7 @@ Start with the [user guide](../README.md) for configuration or [AGENTS.md](../AG
 3. Capture a baseline, change one behavior and verify it. Use the same input set before and after. Keep live writes separate from simulation.
 4. Update the status and evidence together. Use the [PR template](../.github/pull_request_template.md) for handoff. A failed gate stays visible even if it predates the change.
 
-Example request for the next task
+Example regression request
 
 > Use $immich-highlights-qa to reproduce SYNC-01 with an in-memory mapping. Fix dry-run bookkeeping, verify a later real-mode update with a mock, and report any remaining failure.
 

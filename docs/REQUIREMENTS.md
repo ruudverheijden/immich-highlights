@@ -11,19 +11,19 @@ Status follows the latest [verification record](VERIFICATION.md). Implemented me
 | RUN-03 | A successful invocation exits zero once. Failed synchronization exits nonzero. | Implemented | Phase 2A CLI tests and HTTP 503 subprocess |
 | CFG-01 | Reject invalid TOML, ambiguous enabled buckets and boolean values outside literal true and false. | Implemented | Phase 2A literal boolean and duplicate bucket tests |
 | DISC-01 | Restrict metadata and smart searches to timeline images excluding deleted assets. Honor each rolling window and cap. | Implemented | test_immich_client and test_album_rules |
-| DISC-02 | Pagination yields every requested candidate once across a partial last page. | Partial | Audit 07, verify numeric offset semantics |
+| DISC-02 | Pagination yields every requested candidate once across a partial last page. | Implemented | Both iterators tested with a partial numeric page |
 | FILTER-01 | Widen sparse context while retaining original candidates only. Preserve all labels and apply the strongest ranked capped penalty. | Implemented | test_album_generator and semantic_analysis |
-| CACHE-01 | Reuse unchanged preview analysis while applying new weights and current metadata. | Failing | Audit 05, rating and favorite transition |
-| CACHE-02 | Force-rescore downloads and analyzes current candidates again while retaining album identity. | Partial | test_album_generator, integrated mapping check open |
+| CACHE-01 | Reuse unchanged preview analysis while applying new weights and current metadata. | Implemented | Warm metadata, face changes, labels and weight tests |
+| CACHE-02 | Force-rescore downloads and analyzes current candidates again while retaining album identity. | Implemented | Unit and offline CLI tests with existing mappings |
 | SCORE-01 | Explain the score from stored facts and configurable components without raw EXIF in score details. | Implemented | test_db and scoring_engine |
 | SCORE-02 | Meet the checked-in manifest gates under a documented detector mode. | Failing | Audit 08, golden evaluation |
 | DUP-01 | Select the best representative after scoring. Burst detection requires both time and visual similarity. | Implemented | test_duplicate_detection |
 | SEL-01 | Select up to the configured limit from remaining candidates by descending score. | Implemented | selection and golden ranking |
 | SEL-02 | Measure distinct events and reduce overrepresentation in selected albums. | Planned | Define examples and target before tuning |
-| SYNC-01 | Dry-run leaves server membership and confirmed local mappings unchanged. | Failing | Audit 03, simulate A to B then retry |
-| SYNC-02 | Repeated successful syncs avoid redundant writes and interrupted changes can recover. | Partial | Audit 06, test_album_manager and retry cases |
+| SYNC-01 | Dry-run leaves server membership and confirmed local mappings unchanged. | Implemented | Simulate then apply with a recording client |
+| SYNC-02 | Repeated successful syncs avoid redundant writes and interrupted changes can recover. | Partial | Existing IDs recover after partial changes. A lost create response without an ID still needs operator review |
 | DATA-01 | Review explains selections separately for intersecting album windows. | Partial | Audit 11, reverse rule order |
 | QA-01 | Local and hosted checks use the same locked environment and verify Docker startup. | Partial | Phase 2A local checks passed for packaging. Hosted run pending, scoring failures remain |
 | PRIV-01 | Keep personal data and response bodies out of routine diagnostics. | Partial | Inspect captured logs for synthetic markers |
 
-Open product decisions include handling manual members, an empty desired album, and equivalent scores. Document decisions [here](decisions/README.md) once agreed.
+The open ranking decision concerns equivalent scores. Manual members and empty selections follow decision 0003. Document decisions [here](decisions/README.md) once agreed.

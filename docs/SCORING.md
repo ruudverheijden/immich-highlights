@@ -1,6 +1,6 @@
 # Scoring and ranking experiments
 
-[ScoringConfig](../src/scoring_engine.py) defines built-in weights. [scoring.toml.example](../scoring.toml.example) supplies the Docker configuration. Record the actual file or defaults used. The audited duplicate thresholds differ between them.
+[ScoringConfig](../src/scoring_engine.py) defines built-in weights. [scoring.toml.example](../scoring.toml.example) supplies the Docker configuration. Record the actual file or defaults used. Phase 2B aligned the built-in thresholds with the packaged configuration. The historical audit records the earlier difference.
 
 The engine adds configured components to the base score, retains the raw sum and clamps the displayed score to 0–100. Inspect raw values when scores saturate. A face, a YOLO person detection and an Immich rating are distinct facts. The local phase 0 experiment gates high sharpness and large-image bonuses on person detection and limits the portrait bonus without a detected person. Its helper expectations remain unresolved.
 

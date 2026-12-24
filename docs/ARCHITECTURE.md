@@ -28,7 +28,7 @@ flowchart TD
 | [semantic analysis](../src/semantic_analysis.py), [technical analysis](../src/technical_analysis.py) | Normalize faces before computing portrait quality. Record user signals, detections and image measurements. Reuse image helpers from [asset analysis](../src/asset_analysis.py). |
 | [scoring](../src/scoring_engine.py) | Convert facts and config into explainable scores without I/O. See [scoring contract](SCORING.md). |
 | [duplicates](../src/duplicate_detection.py), [selection](../src/selection.py) | Prefer the highest score per group, then limit the survivors. Event grouping and diversity remain open. |
-| [generator](../src/album_generator.py), [manager](../src/album_manager.py) | The generator currently calls curation before passing selected IDs to the manager. Keep scoring and candidate policy out of sync. The manager owns membership differences. |
+| [generator](../src/album_generator.py), [manager](../src/album_manager.py) | The generator currently calls curation before passing selected IDs to the manager. Keep scoring and candidate policy out of sync. The manager reads remote membership, journals intended additions and verifies changes before saving confirmed generator-owned IDs. |
 | [database](../src/db.py), [review](../src/export_review.py) | Persist [stage state](DATA_MODEL.md). Review reads local data separately from a service pass. |
 
 ## Failure boundaries
