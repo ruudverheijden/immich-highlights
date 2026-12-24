@@ -397,6 +397,9 @@ def build_pipeline_summary_for_bucket(
         stages.insert(
             -1, {"title": "Event coverage", "metrics": event_metrics(cur, bucket)}
         )
+        comparison = selection_comparison(cur, bucket)
+        if comparison:
+            stages.insert(-1, {"title": "Event diversity", "metrics": comparison})
     return {"label": label, "stages": stages}
 
 
@@ -449,13 +452,65 @@ def event_metrics(cur, bucket):
     }
 
 
+def has_swaps(conn):
+    return (
+        conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='selection_swaps'"
+        ).fetchone()
+        is not None
+    )
+
+
+def selection_comparison(cur, bucket):
+    """Reconstruct the initial selection by reversing local swaps."""
+    if not has_swaps(cur.connection):
+        return {}
+    rows = cur.execute(
+        """SELECT s.incoming_id, s.outgoing_id, old.score - new.score
+           FROM selection_swaps s
+           JOIN asset_scores old ON old.album_bucket=s.album_bucket
+                                AND old.asset_id=s.outgoing_id
+           JOIN asset_scores new ON new.album_bucket=s.album_bucket
+                                AND new.asset_id=s.incoming_id
+           WHERE s.album_bucket=?""",
+        (bucket,),
+    ).fetchall()
+    if not rows:
+        return {}
+    added, removed, losses = zip(*rows)
+    removed = set(removed)
+    added = set(added)
+    counts = Counter()
+    for key, event, picked in cur.execute(
+        "SELECT asset_id, event_number, selected FROM event_memberships "
+        "WHERE album_bucket=? AND event_number IS NOT NULL",
+        (bucket,),
+    ):
+        if key in removed or (picked and key not in added):
+            counts[event] += 1
+    return {
+        "Original events": len(counts),
+        "Original most picks from one event": max(counts.values(), default=0),
+        "Replacements": len(rows),
+        "Total points lost": sum(losses),
+        "Largest score drop": max(losses),
+    }
+
+
 def event_statuses(conn):
     if not has_events(conn):
         return {}
-    return {
+    statuses = {
         (key, bucket): {"event": number, "picked": bool(picked)}
         for key, bucket, number, picked in conn.execute(
             "SELECT asset_id, album_bucket, event_number, selected "
             "FROM event_memberships"
         )
     }
+    if has_swaps(conn):
+        for bucket, new, old in conn.execute(
+            "SELECT album_bucket, incoming_id, outgoing_id FROM selection_swaps"
+        ):
+            statuses[new, bucket]["diversity"] = "Added for event diversity"
+            statuses[old, bucket]["diversity"] = "Replaced for event diversity"
+    return statuses

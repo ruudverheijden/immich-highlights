@@ -48,6 +48,9 @@ class ScoringConfig:
     timestamp_duplicate_window_seconds: int = 5
     timestamp_duplicate_phash_threshold: int = 14
     immich_duplicate_detection_enabled: bool = True
+    event_diversity_enabled: bool = False
+    event_min_score: int = 50
+    event_max_score_drop: int = 5
 
 
 DEFAULT_SCORING_CONFIG = ScoringConfig()
@@ -64,6 +67,7 @@ def load_scoring_config(path: str | None = None) -> ScoringConfig:
         "technical_quality",
         "content_filters",
         "duplicate_detection",
+        "selection",
     }
     unknown_sections = set(data) - allowed_sections
     if unknown_sections:
@@ -77,13 +81,18 @@ def load_scoring_config(path: str | None = None) -> ScoringConfig:
         if not isinstance(section, dict):
             raise ValueError(f"Scoring config section {section_name!r} must be a table")
         for key, value in section.items():
-            if key not in values:
+            if key not in values or key.startswith("event_") != (
+                section_name == "selection"
+            ):
                 raise ValueError(f"Unknown scoring config field {section_name}.{key}")
             values[key] = _typed_value(
                 value,
                 values[key],
                 f"{section_name}.{key}",
             )
+    for key in ("event_min_score", "event_max_score_drop"):
+        if type(values[key]) is not int or not 0 <= values[key] <= 100:
+            raise ValueError(f"selection.{key} must be an integer from 0 to 100")
     return replace(DEFAULT_SCORING_CONFIG, **values)
 
 

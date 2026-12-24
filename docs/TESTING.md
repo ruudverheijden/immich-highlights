@@ -9,6 +9,7 @@ Use Python 3.14 and uv 0.12.0 from the repository root. Install once with `uv sy
 | Cache and orchestration | `./tools/test-local -q tests/test_album_generator.py tests/test_pipeline.py` |
 | API contracts | `./tools/test-local -q tests/test_immich_client.py` |
 | Score helpers | `./tools/test-local -q tests/test_scoring_engine.py` |
+| Selection and warm configuration changes | `./tools/test-local -q -k "selection or diverse"` |
 | Event estimates and scoped report | `./tools/test-local -q -k "event or overlapping"` |
 | Ranking report | `./tools/test-local --golden` |
 

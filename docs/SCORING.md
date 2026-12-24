@@ -32,3 +32,9 @@ Smart search ranks matches within a query. Preserve every label for review. Choo
 | Spearman | Agreement between personal and computed ranks, with averaged tied ranks. Informational |
 
 The [manifest](../tests/golden_images/manifest.toml) owns the thresholds. At phase 0 the top ten required three of four accepts and allowed one reject. A one-photo change moves recall by 25 percentage points. Preserve the thresholds while diagnosing failures.
+
+## Optional event diversity
+
+The [selector](../src/selection.py) starts from stable descending score order after duplicate suppression. With diversity enabled, inspect remaining candidates in rank order. Only consider an unrepresented known event above or at the configured floor. Among represented events with multiple picks, consider each last-ranked member within the configured drop. Choose the largest eligible group, breaking ties by the lowest-ranked member. Each swap introduces one new event and preserves the best representative of every existing event. Unassigned photos keep their membership. Stop when no swap can meet the limits.
+
+The floor applies to incoming photos only. The loss limit applies per swap and total loss can accumulate. This greedy policy prioritizes coverage over minimizing total loss. A second photo from an already represented event cannot enter through this rule. The review reconstructs the baseline from swaps, so both policies use the same candidates and album size.

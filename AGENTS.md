@@ -54,9 +54,9 @@ Keep the pipeline modular:
 3. Technical analysis
 4. Semantic analysis
 5. Scoring
-6. Event detection (observational)
+6. Event detection (per album)
 7. Duplicate detection
-8. Selection (diversity planned)
+8. Selection (optional bounded event diversity)
 9. Album generation
 
 Rules:
@@ -78,7 +78,7 @@ Current modules:
 - `src/filtering.py`: candidate exclusion decisions and reasons
 - `src/technical_analysis.py`: objective image facts
 - `src/semantic_analysis.py`: user, location, face, and content facts
-- `src/event_detection.py`: capture-time grouping for review only
+- `src/event_detection.py`: capture-time grouping for review and selection
 - `src/duplicate_detection.py`: post-scoring visual duplicate groups
 - `src/selection.py`: diversity and final album asset selection
 
@@ -95,6 +95,7 @@ Stage tables:
 - `semantic_analysis`: ratings, faces, location, favorites, edits, content labels
 - `album_semantic_analysis`: labels, matches and penalty per bucket and asset
 - `asset_scores`: score outputs only
+- `selection_swaps`: per-bucket replacements relative to score-only selection
 - `event_memberships`: bucket-local groups and local picks before sync
 - `duplicate_groups`, `duplicate_group_members`: post-scoring duplicate groups
 

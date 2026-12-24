@@ -11,6 +11,7 @@
 | asset_scores | asset_id + album_bucket | Final score, raw score and component outputs per rule |
 | album_semantic_analysis | album_bucket + asset_id | Rule-specific labels, ranked matches and penalty |
 | processed_assets | asset_id | Compatibility cache with EXIF and score details used by the legacy review path |
+| selection_swaps | album_bucket + incoming_id | Outgoing ID for each replacement. Cleared on bucket refresh and written with local picks. Join scores on the same bucket to compare quality |
 | event_memberships | album_bucket + asset_id | Temporary event ordinal or NULL, plus the local selection flag before album sync. Replaced per processed bucket, including dry-runs |
 | duplicate_groups, duplicate_group_members | group_id and group_id + asset_id | Representative, reason and members, replaced for each bucket |
 | album_mappings | album_id with unique bucket | Remote identity and confirmed generator-owned member IDs |

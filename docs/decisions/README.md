@@ -53,3 +53,7 @@ For SEL-02, group scored candidates per rule before duplicate suppression. Use t
 These provisional thresholds need validation. They can merge nearby activities or split a long visit. No GPS, face identity, additional API calls or scoring weights are needed. Recompute ordinals each run. Compare representation against the local selection after deduplication and limiting, independently of remote writes.
 
 For the next phase compare identical candidate sets and album sizes. Seek more represented events and fewer picks from the dominant event on concentrated examples. Check for quality regressions on independently labeled photos before changing defaults.
+
+## 0008 · Make bounded event diversity opt-in
+
+SEL-01 and SEL-02 share one stable score ranking. Apply diversity after deduplication and preserve the original score and components for review. Keep the existing default until independent evaluation supports a change. The provisional floor of 50 matches the default base score. A five-point drop is smaller than one default rating step. Neither value establishes photographic quality. Store the paired replacements per bucket so a dry-run can explain changes without contacting Immich again.

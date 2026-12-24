@@ -318,6 +318,11 @@ def attach_pipeline_statuses(
                         if filter_row and "event" in filter_row
                         else {}
                     ),
+                    **(
+                        {"diversity": filter_row["diversity"]}
+                        if filter_row and "diversity" in filter_row
+                        else {}
+                    ),
                     "candidate": "yes" if filter_row else "no",
                     "filter": filter_text,
                     "duplicate": duplicate_text,
@@ -458,6 +463,8 @@ def render_pipeline_status(asset: dict) -> str:
             number = int(status["event"]) if status["event"] else "unassigned"
             picked = "yes" if status["picked"] else "no"
             context += f"<span>Event: {number} · Local pick: {picked}</span>"
+        if "diversity" in status:
+            context += f"<span>{html.escape(status['diversity'])}</span>"
         rows.append(
             "<div class='pipeline-status-row'>"
             f"{context}"

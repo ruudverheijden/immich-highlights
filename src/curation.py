@@ -11,7 +11,7 @@ try:
     from .duplicate_detection import deduplicate_scored_assets
     from .filtering import filter_album_candidates
     from .scoring_engine import DEFAULT_SCORING_CONFIG
-    from .selection import select_top_scored_assets
+    from .selection import select_album
     from .semantic_analysis import collect_content_filter_matches
 except ImportError:
     from asset_discovery import get_asset_id, iter_rule_assets
@@ -21,7 +21,7 @@ except ImportError:
     from duplicate_detection import deduplicate_scored_assets
     from filtering import filter_album_candidates
     from scoring_engine import DEFAULT_SCORING_CONFIG
-    from selection import select_top_scored_assets
+    from selection import select_album
     from semantic_analysis import collect_content_filter_matches
 
 logger = logging.getLogger("curation")
@@ -104,6 +104,6 @@ def curate_assets_for_rule(
             else []
         ),
     )
-    selected = select_top_scored_assets(deduplicated, rule.limit)
-    store_event_memberships(conn, rule.bucket, events, selected)
+    selected, swaps = select_album(deduplicated, rule.limit, events, scoring_config)
+    store_event_memberships(conn, rule.bucket, events, selected, swaps)
     return selected

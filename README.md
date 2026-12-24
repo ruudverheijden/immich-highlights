@@ -381,7 +381,7 @@ The scoring config is intentionally not stored in the database. Cached photos
 store normalized scoring inputs, so rerunning the service can recalculate scores
 with the latest config without downloading every unchanged image again.
 
-The file has four sections:
+The file has five sections.
 
 - `[weights]`: general bonuses such as favorites, ratings, faces, location, and
   portrait-like photos
@@ -393,6 +393,7 @@ The file has four sections:
   close two photos must be before one is held back from the album. Timestamp-based
   duplicate detection is also configured here, but timestamp proximity is only
   used together with pHash similarity to avoid false positives.
+- `[selection]` controls optional event diversity after duplicate removal.
 
 Example:
 
@@ -443,6 +444,31 @@ default report shows the latest score per photo with per-album status rows.
 Run curation once after upgrading to populate the new tables. Dry-run works
 for scores and leaves confirmed membership unchanged.
 
+### Optional event diversity
+
+By default, the highest scoring photos after duplicate removal fill the album.
+To give more events a place, edit the existing section in your mounted
+`scoring.toml`, or add it if missing.
+
+```toml
+[selection]
+event_diversity_enabled = true
+event_min_score = 50
+event_max_score_drop = 5
+```
+
+Try a dry-run first. A new event can replace an extra photo from a repeated
+event. Its photo must score at least 50 and be within five points of the
+photo it replaces. The best photo of each represented event stays. Photos
+without a usable time keep their original selection status. Set the drop to
+zero for ties only. Set the switch to false to restore score-only selection
+on the next pass. Both numeric settings accept integers from 0 to 100.
+
+When replacements occur, the bucket report marks the affected photos.
+The Event diversity card shows the original event count, the largest
+original group in the selection and how many score points the swaps cost.
+Compare these with the Event coverage card. A live run can change membership.
+
 ### Event coverage
 
 After a normal run or dry-run, open the report for one bucket. The Event
@@ -453,8 +479,8 @@ Local picks show the selection before sync. Album membership shows the last
 confirmed state. The summary covers the whole bucket even with `--limit`.
 
 Event numbers are temporary within each album. A gap over 90 minutes or a
-span over six hours starts a new event. These estimates leave ranking and
-album contents unchanged. Candidate limits can hide parts of a time window.
+span over six hours starts a new event. Event estimates affect selection only when diversity
+is enabled. Individual scores stay unchanged. Candidate limits can hide parts of a time window.
 
 Labels you enter in the report are stored only in your browser's local storage.
 The export downloads thumbnails to `review/thumbnails/` using `IMMICH_API_KEY`,
@@ -561,7 +587,7 @@ The target architecture is to split those internals into independent stages:
 - scoring
 - event detection
 - duplicate detection
-- selection (diversity planned)
+- selection with optional event diversity
 - album generation
 
 The guiding rule for future contributors: analysis stages should produce facts,

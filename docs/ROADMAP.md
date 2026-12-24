@@ -12,7 +12,7 @@ Use [requirements](REQUIREMENTS.md) for current behavior and [verification](VERI
 | 2C · Locally verified | SCORE-02. Isolate detector and scoring changes from 08 | Repeatable paired benchmark, explain helper behavior, satisfy gates |
 | 3 · Locally verified | DATA-01 and PRIV-01. Address 11, reduce repeated model loads and split orchestration | Cross-window replay, sanitized logs and cold/warm timing with output parity |
 | 4A · Locally verified | SEL-02 detection and measurement | Synthetic capture sequences, bucket coverage and unchanged selection |
-| 4B · Product | SEL-02 diversity | Compare event coverage and concentration against score-only selection at equal album size |
+| 4B · Locally verified | SEL-02 diversity | Compare event coverage and concentration against score-only selection at equal album size |
 | 4C · Evaluation | Preference and candidate coverage | Validate on independent annotated events and check candidate truncation |
 | 5 · Operations | Scheduling, monitoring, recovery and release automation | Demonstrated restore, supported architectures and repeatable release process |
 

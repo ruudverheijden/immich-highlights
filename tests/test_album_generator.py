@@ -646,3 +646,61 @@ def test_overlapping_windows_keep_independent_scores(tmp_path, monkeypatch, capl
         assert load_processed_assets(str(db), bucket="week") == []
         assert len(load_processed_assets(str(db), bucket="month")) == 2
         conn.close()
+
+
+def test_diverse_album_and_review_revert_on_warm_config_change(tmp_path):
+    from dataclasses import replace
+    from src.scoring_engine import load_scoring_config
+    from src.export_review import write_review_html
+    from src.review_data import selection_comparison
+
+    db = tmp_path / "diverse.db"
+    conn = init_db(db)
+    client = FakeClient()
+    manager = FakeAlbumManager()
+    rule = replace(make_rule(), limit=2)
+    for key in ("a1", "a2", "a3"):
+        seed_analysis(conn, key, 0)
+    client.iter_assets = lambda **kwargs: iter(
+        [
+            {"id": "a1", "fileCreatedAt": "2026-06-20T08:00:00Z"},
+            {"id": "a2", "fileCreatedAt": "2026-06-20T08:10:00Z"},
+            {"id": "a3", "fileCreatedAt": "2026-06-20T18:00:00Z"},
+        ]
+    )
+    path = tmp_path / "scoring.toml"
+    for enabled in (False, True, False):
+        path.write_text(
+            "[weights]\nbase_score = 80\n[selection]\n"
+            f"event_diversity_enabled = {str(enabled).lower()}\n"
+        )
+        generate_album_for_rule(
+            client,
+            conn,
+            manager,
+            rule,
+            str(tmp_path),
+            "",
+            scoring_config=load_scoring_config(path),
+        )
+        assert manager.calls[-1]["asset_ids"] == ["a1", "a3" if enabled else "a2"]
+        comparison = selection_comparison(conn.cursor(), rule.bucket)
+        if enabled:
+            assert comparison["Original events"] == 1
+            assert comparison["Original most picks from one event"] == 2
+            assert comparison["Replacements"] == 1
+            assert comparison["Total points lost"] == 0
+        else:
+            assert not comparison
+        report = write_review_html(
+            str(db),
+            "https://example.invalid",
+            str(tmp_path / "report.html"),
+            bucket=rule.bucket,
+            download_thumbnails=False,
+        )
+        html = report.read_text()
+        assert ("Added for event diversity" in html) == enabled
+        assert ("Replaced for event diversity" in html) == enabled
+    assert client.preview_calls == []
+    conn.close()

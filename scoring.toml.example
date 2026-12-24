@@ -157,3 +157,16 @@ timestamp_duplicate_window_seconds = 5
 # little looser than duplicate_phash_distance_threshold because the timestamp
 # adds extra confidence. If false positives appear, lower this first.
 timestamp_duplicate_phash_threshold = 14
+
+[selection]
+# After duplicate removal, give new events a place by replacing extra photos
+# from repeated events. Keep false for the original highest-score selection.
+event_diversity_enabled = false
+
+# Only introduce a photo from a new event if it reaches this score (0 to 100).
+# This floor does not remove any photos from the initial selection.
+event_min_score = 50
+
+# Allow at most this many points of loss per replacement (0 to 100).
+# Set to zero to allow only equally scored alternatives.
+event_max_score_drop = 5
