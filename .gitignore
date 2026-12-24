@@ -13,3 +13,4 @@ scoring.toml
 .coverage.*
 htmlcov/
 .pytest_cache/
+.run.lock
