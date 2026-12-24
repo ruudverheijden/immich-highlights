@@ -33,6 +33,6 @@ flowchart TD
 
 ## Failure boundaries
 
-A corrupt preview can skip an asset. Missing detections can degrade ranking without stopping the run. A failed Immich duplicate lookup falls back to local grouping. A request failure during album generation can stop subsequent rules while returning normally to the CLI. Cover both degraded results and aborted passes in [tests](TESTING.md).
+A corrupt preview can skip an asset. Missing detections can degrade ranking without stopping the run. A failed Immich duplicate lookup falls back to local grouping. A request failure during album generation stops subsequent rules and returns None to the CLI, which exits with status 1. Cover both degraded results and aborted passes in [tests](TESTING.md).
 
 The same connection serves multiple rules. Keep per-rule state explicit and release database transactions before remote calls. An HTTP write and a SQLite commit can fail independently. Test retries against actual simulated membership.

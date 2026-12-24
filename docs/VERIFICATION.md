@@ -118,3 +118,22 @@ Same HEAD and pre-existing local Python edits as phase 0. Changes covered reposi
 | Documentation and templates | Checked relative file targets, unique requirement IDs and references, skill names and YAML frontmatter for skills and issue forms. |
 
 The local workflow reproduces known failures. No application fix, Docker rebuild, hosted CI run, GitHub template rendering, live integration, skill discovery in a new session or publication was verified in this phase.
+
+## Phase 2A · 24 December 2026
+
+RUN-01, RUN-02, RUN-03, CFG-01 and QA-01. Working changes on 1a35bb2, including the scoring experiment committed separately as d41879e. Local macOS ARM64, Python 3.14.6 and uv 0.12.0. Used a fresh locked dev environment in temporary storage and disposable source copies. No live server credentials or personal database were used.
+
+| Check | Result |
+| --- | --- |
+| Regression reproduction | Nine new CLI, URL, boolean and bucket cases failed before fixes. Added a tenth case for missing credentials before database access. |
+| uv lock --check and uv sync --locked --extra dev | Passed. 58 locked packages across targets. Linux CPU wheels and headless OpenCV only. |
+| ./tools/test-local -q tests/test_config.py tests/test_album_rules.py tests/test_pipeline.py tests/test_scorer_cli.py | 34 passed |
+| .venv/bin/black . and .venv/bin/flake8 . | 36 Python files unchanged, lint passed |
+| .venv/bin/python -m pytest and ./tools/test-local | Both reported 133 passed and 3 failed. Same golden, blur and portrait failures as phase 1. Recall 0.750, three rejects, Spearman 0.504. The Python CI job should remain red until resolved. |
+| ./tools/test-docker highlights-phase2a | Passed on Linux ARM64. Image ID 9e3b6267e3d1, 1,854,406,847 bytes compared with 18,722,407,781 in phase 0. |
+| DOCKER_DEFAULT_PLATFORM=linux/amd64 ./tools/test-docker highlights-phase2a-amd64 | Passed under Docker Desktop emulation. Image ID ceee3b1927b6, 2,091,123,227 bytes. |
+| CI definition | Parsed workflow YAML locally. Checked the two job commands locally. Hosted execution remains pending. |
+
+Both builds used a network for installation. Both runtime suites disabled external networking. Compose rejected the missing URL and forwarded the synthetic URL. CLI help and real CPU inference succeeded. A loopback stub supplied one synthetic asset across three windows. Preview counts were one cold, zero additional warm and three additional forced. SQLite contained the score and no mapping. No album writes were attempted. The simulated discovery HTTP 503 exited 1, reproducing the difference from the earlier CLI that returned zero.
+
+**Remaining scope** — no physical NAS, hosted runner, production scheduler, real Immich server, existing mapping simulation or album write recovery was validated in this phase. Keep SYNC-01, CACHE-01 and SCORE-02 open. Use the disposable trial instructions before touching existing state.

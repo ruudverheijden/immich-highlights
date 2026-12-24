@@ -73,6 +73,8 @@ class PipelineContext:
 
 def create_pipeline_context() -> PipelineContext:
     """Create shared API/database clients for one pipeline run."""
+    if not IMMICH_API_URL or not IMMICH_API_KEY:
+        raise ValueError("IMMICH_API_URL and IMMICH_API_KEY are required")
     conn = init_db(SCORER_DB_PATH)
     client = ImmichClient(
         IMMICH_API_URL,

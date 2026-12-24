@@ -140,3 +140,14 @@ def test_run_pipeline_logs_request_errors_and_returns_none(monkeypatch):
     )
 
     assert pipeline.run_pipeline() is None
+
+
+def test_missing_credentials_stop_before_database_or_network(monkeypatch):
+    import pytest
+
+    for url, key in [("", "fake"), ("http://example.invalid", "")]:
+        monkeypatch.setattr(pipeline, "IMMICH_API_URL", url)
+        monkeypatch.setattr(pipeline, "IMMICH_API_KEY", key)
+        monkeypatch.setattr(pipeline, "init_db", lambda path: pytest.fail("opened DB"))
+        with pytest.raises(ValueError, match="IMMICH_API"):
+            pipeline.create_pipeline_context()

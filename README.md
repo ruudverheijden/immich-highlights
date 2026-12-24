@@ -10,10 +10,9 @@ URL, an API key, and a small persistent database folder.
 
 ## Quick Start With Docker
 
-> **Deployment warning** — The [phase 0 audit](docs/TECHNICAL_AUDIT.md) found
-> startup failures and a hardcoded server in Compose. Check the effective URL
-> with a dummy key before supplying credentials. Keep existing album mappings
-> separate from dry-runs. See [operations](docs/OPERATIONS.md) for recovery.
+> **Existing installations** — A dry-run can still change local album
+> mappings. Use a disposable database for evaluation. See
+> [recovery](docs/OPERATIONS.md) if a previous simulation used production data.
 
 1. Copy the example environment file:
 
@@ -32,32 +31,27 @@ SCORER_DRY_RUN=true
 Use the same Immich base URL you open in your browser. Do not add `/api`; the
 service adds that internally.
 
-3. Start the container:
+3. Build the CPU image and run one simulation. This command keeps the test
+database inside the disposable container. It reads your Immich library and
+prints results to the terminal.
 
 ```bash
-docker compose up --build -d
+docker compose build photo-scorer
+docker compose run --rm -e SCORER_DRY_RUN=true -e SCORER_DB_PATH=/tmp/trial.db photo-scorer
 ```
 
-4. Check the logs:
+4. Review the selected photos and confirm the server URL. When ready to
+create or update albums, set `SCORER_DRY_RUN=false` in `.env` and run once
+with the persistent database.
 
 ```bash
-docker compose logs -f photo-scorer
+docker compose run --rm photo-scorer
 ```
 
-Keep `SCORER_DRY_RUN=true` for the first run. The service will score photos and
-log what it would do, but it will not create or update albums in Immich.
-
-5. When the logs look good, set this in `.env`:
-
-```env
-SCORER_DRY_RUN=false
-```
-
-Then restart:
-
-```bash
-docker compose up -d
-```
+5. For regular updates, schedule that last command from the project directory
+with your NAS task scheduler or cron. Prevent overlapping runs. A completed
+pass exits with 0, including an empty selection. Failed generation returns
+a nonzero status. See [scheduling and upgrades](docs/OPERATIONS.md).
 
 ## What It Creates
 
@@ -131,19 +125,17 @@ Most users only need `.env`.
   Default: `INFO`.
 
 - `SCORER_MAX_ASSETS`
-  Maximum number of candidate assets to process per generated album rule. This
-  protects large libraries from long scans and makes test runs predictable. Must
-  be a positive integer up to `1000`. Default: `100`.
+  Default candidate limit for rules that omit `max_candidates`. The bundled
+  rules explicitly set 100. Override those values in your mounted albums.toml.
+  The environment default must be between 1 and 1000.
 
 ## Persistent Data
 
-Docker Compose mounts these folders by default:
+Compose persists SQLite state. Logs go to the console and previews stay in the container.
 
 ```yaml
 volumes:
   - ./db:/app/db
-  - ./log:/app/log
-  - /tmp/scorer:/tmp/scorer
 ```
 
 The important one is `./db`. It contains the SQLite database with processed
@@ -165,9 +157,9 @@ recalculate the final score cheaply, for example after changing `scoring.toml`,
 without recomputing blur, brightness, contrast, face quality, or portrait
 quality from the image preview.
 
-An image preview is downloaded and analyzed again only when the asset is new,
-the checksum changed, the content-filter labels changed, or the old database row
-does not contain enough scoring inputs to recalculate from cache.
+New images, changed checksums and changed content-filter state trigger a new
+preview download. Metadata-only changes can still leave stale ratings and
+favorites in the cache. Incomplete cached inputs can retain an earlier score.
 
 To force a full rescan of the current candidates, run the scorer with
 `--force-rescore`. This ignores cached asset scores and re-downloads/re-analyzes
@@ -175,7 +167,8 @@ the previews for photos that are currently in the configured album windows. It
 keeps the local generated album mappings, so existing Immich highlight albums
 are updated instead of forgotten.
 
-With Docker Compose:
+With Docker Compose, check your write mode and database first. For a simulation
+use the disposable database override from the quick start.
 
 ```bash
 docker compose run --rm photo-scorer python app.py --force-rescore
@@ -232,15 +225,9 @@ You can override the paths with environment variables:
 
 Other advanced environment variables:
 
-- `SCORER_SCAN_INTERVAL_HOURS`
-  Intended interval for scheduled/background runs. The current command runs one
-  scoring pass when the container starts, but this value is kept for future
-  scheduling/background wiring. Must be a positive integer. Default: `24`.
-
 - `SCORER_TEMP_DIR`
   Directory for temporary preview images downloaded from Immich while scoring.
-  Files are removed after each asset is processed. Docker Compose mounts
-  `/tmp/scorer` by default. Must not be empty. Default: `/tmp/scorer`.
+  Files are removed after each asset is processed. Compose uses container-local storage. Must not be empty. Default: `/tmp/scorer`.
 
 - `SCORER_BUCKET`
   Legacy label from the original single-album flow. The current generated album
@@ -435,9 +422,8 @@ Docker is the recommended way to run the service as an end user. For local
 development, use `uv` to manage the Python environment and dependencies:
 
 ```bash
-python -m pip install --upgrade pip
-pip install uv
-uv sync --extra dev
+python -m pip install uv==0.12.0
+uv sync --locked --extra dev
 ```
 
 Copy and configure `.env`:
@@ -457,21 +443,20 @@ cp scoring.toml.example scoring.toml
 Run once:
 
 ```bash
-uv run python src/app.py
+uv run --locked --extra dev python src/app.py
 ```
 
 Run checks:
 
 ```bash
-uv run black .
-uv run flake8 .
-uv run python -m pytest
+./tools/test-local
+./tools/test-docker
 ```
 
 Run the golden-image scoring benchmark:
 
 ```bash
-.venv/bin/python tools/evaluate_golden_images.py tests/golden_images/manifest.toml
+./tools/test-local --golden
 ```
 
 The benchmark uses checked-in fixture images with human scores in

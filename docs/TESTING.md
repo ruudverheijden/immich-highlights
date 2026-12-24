@@ -1,6 +1,6 @@
 # Test guide
 
-Use Python 3.14 and uv from the repository root. Install once with `uv sync --locked --extra dev`. Keep the checked-in model available. Use a disposable checkout for untrusted code.
+Use Python 3.14 and uv 0.12.0 from the repository root. Install once with `uv sync --locked --extra dev`. Keep the checked-in model available. Use a disposable checkout for untrusted code.
 
 | Scope | Command |
 | --- | --- |
@@ -27,23 +27,14 @@ For the canonical checks in [AGENTS.md](../AGENTS.md), use a clean checkout with
 
 ## Offline Docker checks
 
-Use a temporary build context. These commands create a local image and use dummy Compose inputs. No production volumes are mounted.
+Run `./tools/test-docker` from the repository root with Docker Compose v2 and Python 3 on the host. Pass a local tag as an optional argument. The build downloads locked dependencies. The [build allowlist](../.dockerignore) excludes personal settings, tests and data. Runtime checks use Docker networking disabled and no host volumes.
 
-```sh
-context=$(mktemp -d)
-mkdir "$context/src"
-cp src/*.py "$context/src/"
-cp Dockerfile pyproject.toml uv.lock *.toml.example yolov8n.pt docker-compose.yml "$context/"
-(
-  cd "$context" || exit 1
-  IMMICH_API_URL=http://example.invalid IMMICH_API_KEY=fake docker compose --env-file /dev/null config
-  docker build -t highlights-local-check . &&
-  docker run --rm --network none highlights-local-check python app.py --help &&
-  docker run --rm --network none highlights-local-check python -c 'import cv2, ultralytics'
-)
-```
+1. [The runner](../tools/test-docker) renders Compose with synthetic variables and no .env, rejects an empty URL and checks the target, dry-run default and restart policy.
+2. It builds the image, inspects the default command and invokes CLI help with the shipped Python.
+3. [The integration harness](../tools/docker_smoke.py) verifies CPU inference with packaged weights and all three TOML files. A loopback HTTP stub serves a synthetic PNG. The CLI must score it, reuse it on a second pass and fetch it again for each of the three forced windows. No album writes are allowed.
+4. A simulated HTTP 503 must produce exit 1. This covers request failure during discovery. Real server permissions, partial album writes and NAS scheduling need separate checks.
 
-Verify the rendered URL before using real credentials. Check that the model is packaged and performs a local inference with network disabled. For a full integration pass use a disposable Immich stub on an isolated network and fresh SQLite storage. No such stub is bundled yet. Record architecture, image identifier, exit status and untested boundaries. Keep real server testing separate.
+The [CI workflow](../.github/workflows/ci.yml) runs independent Python and Docker jobs. The Python job checks the lockfile, syncs the dev extra and runs the isolated suite including the golden quality gate. Keep existing failures visible. Check hosted logs before claiming remote success.
 
 ## Workflow changes
 

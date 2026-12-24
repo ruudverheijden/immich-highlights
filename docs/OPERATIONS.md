@@ -1,6 +1,19 @@
 # Operations and release readiness
 
-**Deployment is blocked at the audited revision.** See [RUN-01 to RUN-03 and SYNC-01](REQUIREMENTS.md). The image failed startup, Compose ignored the configured server and simulated updates changed local mappings.
+**Existing mappings remain at risk during dry-run.** The phase 2A image starts offline and Compose forwards the configured URL. SYNC-01 remains open. Use the [trial command](../README.md) with a disposable database. Do not treat a successful simulation as confirmation of remote state.
+
+## Scheduling and upgrades
+
+1. Stop the old restart-enabled service before switching. Preserve the db folder, configuration and previous image. Verify the destination host, especially if the older Compose file ignored your .env URL. Never reuse mappings from another server.
+2. Build with `docker compose build photo-scorer`. Both URL and key are required by Compose. Keep the URL free of credentials, query strings and the /api suffix. Check that enabled buckets are unique and dry-run values lowercase.
+3. Run a disposable trial and inspect the exit status. The production command uses ./db. Only enable writes after verifying the destination and existing mappings.
+4. Configure one external task. For example, on a Linux host with flock, use the following cron line after adjusting the path and ensuring Docker is on the scheduler PATH.
+
+```cron
+0 3 * * * cd /srv/immich-highlights && flock -n .run.lock docker compose run --rm -T photo-scorer
+```
+
+On a NAS use the task scheduler with overlapping runs disabled. Keep task logs private. Compose no longer restarts automatically. The unused SCORER_SCAN_INTERVAL_HOURS setting and APScheduler dependency were removed. The previous host log and temporary preview mounts are unnecessary. Review old directories separately for retained data.
 
 ## Before running a candidate
 
@@ -8,7 +21,7 @@
 2. Check the effective album rules, filters and weights. Back up the database and configuration before changing versions. Keep one writer per database and preview directory.
 3. Exercise a cold pass, repeated pass and forced pass with a temporary database and a stub. Compare selected IDs, mapping identity, exit codes and request counts. Stop on unexpected writes.
 4. For explicitly authorized live verification, isolate a disposable album and database. Confirm the target and expected changes. Dry-run still reads private assets. Use a disposable copy of state when verifying existing mappings.
-5. The current CLI runs once. A restart policy can trigger repeated execution. Do not rely on SCORER_SCAN_INTERVAL_HOURS for a delay. Verify scheduling and failure handling before unattended operation.
+5. Confirm the scheduler captures failures. Test that a failed run alerts the operator and a second job cannot overlap.
 
 ## Recovery
 

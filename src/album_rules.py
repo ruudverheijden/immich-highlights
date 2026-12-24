@@ -177,6 +177,11 @@ def _load_album_rules_from_data(
             rules.append(
                 _album_rule_from_config(album, index, now, default_max_candidates)
             )
+    buckets = set()
+    for rule in rules:
+        if rule.bucket in buckets:
+            raise ValueError(f"Duplicate enabled album bucket: {rule.bucket}")
+        buckets.add(rule.bucket)
     if not rules:
         raise ValueError("Album config must enable at least one album")
     return rules

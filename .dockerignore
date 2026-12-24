@@ -1,0 +1,9 @@
+**
+!Dockerfile
+!pyproject.toml
+!uv.lock
+!*.toml.example
+!yolov8n.pt
+!src/
+src/**
+!src/*.py

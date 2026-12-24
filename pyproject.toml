@@ -8,9 +8,10 @@ dependencies = [
   "opencv-python-headless",
   "imagehash",
   "piexif",
-  "APScheduler",
   "python-dotenv",
   "ultralytics",
+  "torch==2.13.0",
+  "torchvision==0.28.0",
 ]
 
 [project.optional-dependencies]
@@ -19,3 +20,19 @@ dev = [
   "flake8",
   "pytest",
 ]
+
+[tool.uv]
+# The headless wheel supplies cv2 for CPU inference without GUI libraries.
+exclude-dependencies = ["opencv-python"]
+
+[tool.uv.sources]
+torch = { index = "pytorch-cpu", marker = "sys_platform == 'linux'" }
+torchvision = { index = "pytorch-cpu", marker = "sys_platform == 'linux'" }
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.black]
+target-version = ["py314"]

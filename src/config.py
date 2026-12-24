@@ -12,7 +12,7 @@ load_dotenv()
 
 def parse_bool_env(name: str, default: str = "false") -> bool:
     """Parse boolean env vars that must be exactly true or false."""
-    value = os.getenv(name, default).strip().lower()
+    value = os.getenv(name, default)
     if value not in ("true", "false"):
         raise ValueError(f"{name} must be 'true' or 'false', got {value!r}")
     return value == "true"
@@ -24,7 +24,14 @@ def parse_base_url_env(name: str, default: str) -> str:
     parsed = urlparse(value)
     if parsed.scheme not in ("http", "https") or not parsed.netloc:
         raise ValueError(f"{name} must be an http(s) URL, got {value!r}")
-    if parsed.path.rstrip("/") == "/api":
+    if (
+        not parsed.hostname
+        or parsed.username is not None
+        or parsed.query
+        or parsed.fragment
+    ):
+        raise ValueError(f"{name} must contain only the server and optional base path")
+    if parsed.path.rstrip("/").endswith("/api"):
         raise ValueError(f"{name} must be the base URL without /api")
     return value
 
@@ -63,13 +70,14 @@ def parse_log_level_env(name: str, default: str = "INFO") -> str:
 
 
 # Browser/base URL only; ImmichClient appends /api for HTTP calls.
-IMMICH_API_URL = parse_base_url_env("IMMICH_API_URL", "http://localhost:2283")
+IMMICH_API_URL = (
+    parse_base_url_env("IMMICH_API_URL", "") if os.getenv("IMMICH_API_URL") else ""
+)
 IMMICH_API_KEY = os.getenv("IMMICH_API_KEY", "").strip()
 
 SCORER_DB_PATH = parse_non_empty_env("SCORER_DB_PATH", "./db/scorer.db")
 SCORER_DRY_RUN = parse_bool_env("SCORER_DRY_RUN", "true")
 LOG_LEVEL = parse_log_level_env("SCORER_LOG_LEVEL", "INFO")
-SCORER_SCAN_INTERVAL_HOURS = parse_positive_int_env("SCORER_SCAN_INTERVAL_HOURS", "24")
 SCORER_MAX_ASSETS = parse_positive_int_env("SCORER_MAX_ASSETS", "100", max_value=1000)
 TEMP_DIR = parse_non_empty_env("SCORER_TEMP_DIR", "/tmp/scorer")
 SCORER_BUCKET = parse_non_empty_env("SCORER_BUCKET", "MVP")

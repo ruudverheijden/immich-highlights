@@ -2,6 +2,7 @@
 
 from datetime import timedelta
 import logging
+from pathlib import Path
 
 from PIL import Image
 
@@ -40,14 +41,17 @@ logger = logging.getLogger("semantic_analysis")
 
 
 def _load_yolo_model():
-    """Load the YOLO model once and reuse it across images for efficiency."""
+    """Load the bundled weights independently of the current directory."""
     try:
         from ultralytics import YOLO
     except ImportError:
         return None
 
     try:
-        return YOLO("yolov8n.pt")
+        weights = Path(__file__).resolve().parents[1] / "yolov8n.pt"
+        if not weights.is_file():
+            raise FileNotFoundError(weights)
+        return YOLO(str(weights))
     except Exception as exc:
         logger.warning("Unable to load YOLO model: %s", exc)
         return None
