@@ -121,6 +121,8 @@ def seed_analysis(conn, asset_id, face_quality):
     inputs = dict(
         dimensions=[800, 600],
         blur_variance=100,
+        gray_entropy=7,
+        edge_density=0.1,
         face_count=0,
         face_quality=face_quality,
         person_present=False,
@@ -338,6 +340,8 @@ def test_score_or_reuse_asset_recalculates_cached_inputs_with_config(tmp_path):
         "score": 50,
         "inputs": {
             "blur_variance": 250,
+            "gray_entropy": 7,
+            "edge_density": 0.1,
             "person_present": False,
             "dimensions": [800, 800],
             "face_count": 0,
@@ -513,3 +517,20 @@ def test_warm_window_change_preserves_person_and_refreshes_labels(
     ] == ["screen"]
     assert score_or_reuse_asset(*args)[1] == cold
     assert client.preview_calls == ["a1"]
+
+
+def test_pre_texture_cache_is_rebuilt_once(tmp_path, monkeypatch):
+    conn = init_db(":memory:")
+    seed_analysis(conn, "a1", 0)
+    conn.execute(
+        "UPDATE technical_analysis SET details_json = ?", ('{"dimensions":[800,600]}',)
+    )
+    client = FakeClient()
+    monkeypatch.setattr(
+        "src.semantic_analysis.detect_people_with_yolo", lambda *a, **kw: []
+    )
+    for _ in range(2):
+        score_or_reuse_asset(client, conn, {"id": "a1"}, str(tmp_path), "")
+    assert client.preview_calls == ["a1"]
+    inputs = get_processed_asset(conn, "a1")["score_details"]["inputs"]
+    assert inputs["gray_entropy"] == inputs["edge_density"] == 0

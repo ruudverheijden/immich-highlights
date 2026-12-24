@@ -407,3 +407,19 @@ def test_collect_image_details_preserves_content_filter_details():
     assert details["content_filter_matches"] == matches
     assert details["content_labels"] == ["receipt", "shopping"]
     assert details["content_filter_penalty"] == -30
+
+
+def test_texture_measures_gray_levels_edges_and_standardized_sharpness():
+    from src.technical_analysis import measure_texture
+
+    image = Image.new("L", (1280, 640), 0)
+    assert measure_texture(image) == dict(
+        blur_variance=0, edge_density=0, gray_entropy=0
+    )
+    ImageDraw.Draw(image).rectangle((640, 0, 1279, 639), fill=255)
+    measured = measure_texture(image)
+    assert image.size == (1280, 640)
+    image.thumbnail((640, 640))
+    assert measured["blur_variance"] == compute_blur_variance(image)
+    assert 0 < measured["edge_density"] < 0.1
+    assert 1 <= measured["gray_entropy"] < 2

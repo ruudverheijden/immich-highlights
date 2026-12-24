@@ -82,7 +82,15 @@ def recalculate_cached_score(conn, cached, asset_id, faces, facts, scoring_confi
     if not inputs or "person_present" not in inputs:
         # Older semantic rows omitted YOLO facts. Recover them from the review cache.
         inputs = cached.get("score_details", {}).get("inputs")
-    if not inputs or "person_present" not in inputs or not faces_match(inputs, faces):
+    # Pre-normalization caches measured sharpness at the source resolution.
+    if (
+        not inputs
+        or any(
+            inputs.get(k) is None
+            for k in ("person_present", "gray_entropy", "edge_density")
+        )
+        or not faces_match(inputs, faces)
+    ):
         return None
     try:
         return calculate_score_details({**inputs, **facts}, scoring_config)

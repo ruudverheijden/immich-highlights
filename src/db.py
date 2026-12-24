@@ -211,6 +211,8 @@ def upsert_technical_analysis(conn, asset_id, checksum, inputs):
     dimensions = inputs.get("dimensions") or [None, None]
     details = {
         "dimensions": dimensions,
+        "gray_entropy": inputs.get("gray_entropy"),
+        "edge_density": inputs.get("edge_density"),
         "subject_sharpness": inputs.get("subject_sharpness"),
         "background_sharpness": inputs.get("background_sharpness"),
         "subject_background_blur_ratio": inputs.get("subject_background_blur_ratio"),
