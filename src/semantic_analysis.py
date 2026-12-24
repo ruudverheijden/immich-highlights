@@ -56,7 +56,7 @@ def _load_yolo_model():
 def detect_people_with_yolo(
     pil_image,
     max_size: int = 640,
-    confidence_threshold: float = 0.3,
+    confidence_threshold: float = 0.5,
 ) -> list[dict]:
     """Use a lightweight YOLO model to detect people on CPU-only systems."""
     if pil_image is None:
@@ -139,7 +139,7 @@ def analyze_semantic_metadata(
     content_filter_matches: list[dict] | None = None,
     content_filter_penalty: int = 0,
     person_detector=None,
-    confidence_threshold: float = 0.3,
+    confidence_threshold: float = 0.5,
 ) -> dict:
     """Collect semantic/user facts from Immich metadata and face boxes."""
     details = {}

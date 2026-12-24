@@ -105,11 +105,15 @@ def _typed_value(value, default_value, field: str):
     return _number(value, field)
 
 
-def score_blur(blur: float, config: ScoringConfig = DEFAULT_SCORING_CONFIG) -> int:
+def score_blur(
+    blur: float,
+    person_present: bool = False,
+    config: ScoringConfig = DEFAULT_SCORING_CONFIG,
+) -> int:
     """Score image sharpness from a precomputed blur variance."""
     if blur < config.blur_low_threshold:
         return config.blur_low_penalty
-    if blur > config.blur_high_threshold:
+    if blur > config.blur_high_threshold and person_present:
         return config.blur_high_bonus
     return 0
 
@@ -117,6 +121,7 @@ def score_blur(blur: float, config: ScoringConfig = DEFAULT_SCORING_CONFIG) -> i
 def score_dimensions(
     width: int,
     height: int,
+    person_present: bool = False,
     config: ScoringConfig = DEFAULT_SCORING_CONFIG,
 ) -> int:
     """Reward large images and penalize very small assets."""
@@ -125,7 +130,7 @@ def score_dimensions(
     if min(width, height) < config.small_image_min_side:
         score += config.small_image_penalty
     # Large originals tend to contain more usable detail for highlights.
-    if max(width, height) > config.large_image_max_side:
+    if max(width, height) > config.large_image_max_side and person_present:
         score += config.large_image_bonus
     return score
 
@@ -235,9 +240,12 @@ def score_brightness(
 
 def score_portrait_quality(
     portrait_quality: int,
+    person_present: bool = False,
     config: ScoringConfig = DEFAULT_SCORING_CONFIG,
 ) -> int:
     """Reward sharp-subject/soft-background photos without dominating the score."""
+    if not person_present:
+        portrait_quality = min(int(portrait_quality), 4)
     return max(0, min(config.max_portrait_quality_bonus, int(portrait_quality)))
 
 
@@ -270,8 +278,17 @@ def calculate_score_details(
     inputs.pop("exif", None)
     components = {
         "base": config.base_score,
-        "blur": score_blur(details["blur_variance"], config),
-        "dimensions": score_dimensions(width, height, config),
+        "blur": score_blur(
+            details["blur_variance"],
+            details.get("person_present", False),
+            config,
+        ),
+        "dimensions": score_dimensions(
+            width,
+            height,
+            details.get("person_present", False),
+            config,
+        ),
         "faces": score_faces(details["face_count"], config),
         "face_quality": score_face_quality(details["face_quality"], config),
         "persons": score_persons(details.get("person_present", False), config),
@@ -297,6 +314,7 @@ def calculate_score_details(
         ),
         "portrait_quality": score_portrait_quality(
             details.get("portrait_quality", 0),
+            details.get("person_present", False),
             config,
         ),
         "content_filter_penalty": score_content_filters(

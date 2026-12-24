@@ -141,7 +141,6 @@ def score_golden_image(
         immich_faces=image.faces,
         content_filter_matches=image.content_filter_matches,
         content_filter_penalty=image.content_filter_penalty,
-        person_detector=lambda _image, **_kwargs: [],
     )
     details = {**technical, **semantic}
     score_details = calculate_score_details(details, scoring_config)
