@@ -8,3 +8,8 @@ content_filters.toml
 scoring.toml
 .env
 .venv/
+.DS_Store
+.coverage
+.coverage.*
+htmlcov/
+.pytest_cache/

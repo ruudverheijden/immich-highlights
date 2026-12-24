@@ -1,0 +1,24 @@
+# Data model and recovery boundaries
+
+[db.py](../src/db.py) defines SQLite tables at startup. Foreign keys are enabled on the initialized connection. There is no versioned migration system.
+
+| Tables | Identity | Contents and lifetime |
+| --- | --- | --- |
+| assets | asset_id | Latest metadata, checksum, rating, capture time and EXIF |
+| technical_analysis | asset_id | Preview facts including pHash, brightness, blur and portrait quality |
+| semantic_analysis | asset_id | Faces, user flags, labels, matches and additional detector facts |
+| asset_filter_results | asset_id + album_bucket | Eligibility, reason and context for each rule |
+| asset_scores | asset_id + album_bucket | Final score, raw score and component outputs. The current writer uses global scope |
+| processed_assets | asset_id | Compatibility cache with EXIF and score details used by the legacy review path |
+| duplicate_groups, duplicate_group_members | group_id and group_id + asset_id | Representative, reason and members, replaced for each bucket |
+| album_mappings | album_id with unique bucket | Remote identity and last locally recorded member IDs |
+| duplicates, sync_log | legacy pair and log row | Reserved or legacy structures. Do not rely on them as a completed-run ledger |
+
+## How to change the cache
+
+1. Trace the write through upsert_processed_asset and both readers through get_scoring_inputs and legacy score details. Keep raw EXIF outside score details.
+2. Distinguish shared preview facts, mutable asset metadata and bucket-specific relevance. Two overlapping albums may have different labels for the same bytes. Reversing rule order must leave each album explainable. This remains open under DATA-01.
+3. Exercise cold, warm, changed weights, changed metadata and missing facts. Preserve album identity through force-rescore.
+4. Verify review export before retiring compatibility columns. Schema initialization alone cannot evolve an existing table. Document upgrade and restore steps for persistent data.
+
+Filtering commits a batch. Processed assets commit individually. Duplicate groups and mappings commit separately. After a partial pass, inspect the affected bucket and compare with the remote album before trusting recorded membership. Follow [operations](OPERATIONS.md) before recovery.

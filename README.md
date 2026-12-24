@@ -10,6 +10,11 @@ URL, an API key, and a small persistent database folder.
 
 ## Quick Start With Docker
 
+> **Deployment warning** — The [phase 0 audit](docs/TECHNICAL_AUDIT.md) found
+> startup failures and a hardcoded server in Compose. Check the effective URL
+> with a dummy key before supplying credentials. Keep existing album mappings
+> separate from dry-runs. See [operations](docs/OPERATIONS.md) for recovery.
+
 1. Copy the example environment file:
 
 ```bash
@@ -420,6 +425,11 @@ so the report does not depend on browser authentication or remote thumbnail
 URLs. Use `--no-download-thumbnails` if you prefer direct Immich thumbnail URLs.
 
 ## Local Development
+
+See the [project guide](docs/README.md) for requirements, architecture,
+agent workflows and release checks. After installing the dev dependencies,
+run `./tools/test-local` for isolated checks or `./tools/test-local --golden`
+for the ranking report. [Verification](docs/VERIFICATION.md) records known failures.
 
 Docker is the recommended way to run the service as an end user. For local
 development, use `uv` to manage the Python environment and dependencies:

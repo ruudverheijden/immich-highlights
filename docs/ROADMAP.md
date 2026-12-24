@@ -1,0 +1,17 @@
+# Roadmap
+
+Use [requirements](REQUIREMENTS.md) for current behavior and [verification](VERIFICATION.md) for measured results. Audit numbers refer to the [original findings](TECHNICAL_AUDIT.md). Each row can be split into independently testable changes.
+
+| Order | Work and references | Exit evidence |
+| --- | --- | --- |
+| 0 · Complete | Capture branch, local experiments, build, tests and ranking | Audit and per-photo CSV |
+| 1 · Foundation | Agent guidance, project skills, templates and isolated local checks | Valid skills, working guide links and reproducible baseline failures |
+| 2A · P0 | RUN-02, RUN-01, RUN-03 and QA-01. Address 01, 02, 04 and 09 | Dummy URL forwarded, CPU image starts offline, one run and reliable exit, CI evidence |
+| 2B · P0 | SYNC-01 and SYNC-02. Address 03 and 06 | Mapping survives simulation, partial failure and retry. Document reconciliation for existing databases |
+| 2B · P1 | CACHE-01, CACHE-02, DISC-02 and CFG-01. Address 05, 07 and 10 | Changed metadata, missing inputs, page boundaries and conflicting settings tested |
+| 2C · P1 | SCORE-02. Isolate detector and scoring changes from 08 | Repeatable paired benchmark, explain helper behavior, satisfy gates |
+| 3 · P1 | DATA-01 and PRIV-01. Address 11, reduce repeated model loads and split orchestration | Cross-window replay, sanitized logs and cold/warm timing with output parity |
+| 4 · Product | SEL-02 and candidate coverage | Evaluate annotated events on held-out photos against the ranking baseline |
+| 5 · Operations | Scheduling, monitoring, recovery and release automation | Demonstrated restore, supported architectures and repeatable release process |
+
+Start with RUN-02 using a fake URL and key. Keep deployment blocked while the P0 checks fail. Preserve local scoring edits independently of the packaging work.

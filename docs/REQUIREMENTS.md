@@ -1,0 +1,29 @@
+# Product requirements
+
+The service curates rolling albums in an existing Immich library. The default installation targets Docker. Local tools support development and preference tuning.
+
+Status describes the [audited snapshot](VERIFICATION.md). Implemented means code exists with local evidence. Partial identifies an open edge or unverified integration. Failing means a known counterexample exists. Planned items are proposals. Keep IDs stable across changes.
+
+| ID | Observable requirement | Status | Evidence or next acceptance check |
+| --- | --- | --- | --- |
+| RUN-01 | Docker starts with bundled defaults and model and completes one pass without downloading weights. | Failing | Audit 02, offline imports and stub run |
+| RUN-02 | Compose forwards the configured base URL. Missing configuration must fail before credentials are sent. | Failing | Audit 01, render with dummy values |
+| RUN-03 | A successful invocation exits zero once. Failed synchronization exits nonzero. | Failing | Audit 04, subprocess timeout and success |
+| CFG-01 | Reject invalid TOML, ambiguous enabled buckets and boolean values outside literal true and false. | Partial | Audit 10, test_config and test_album_rules |
+| DISC-01 | Restrict metadata and smart searches to timeline images excluding deleted assets. Honor each rolling window and cap. | Implemented | test_immich_client and test_album_rules |
+| DISC-02 | Pagination yields every requested candidate once across a partial last page. | Partial | Audit 07, verify numeric offset semantics |
+| FILTER-01 | Widen sparse context while retaining original candidates only. Preserve all labels and apply the strongest ranked capped penalty. | Implemented | test_album_generator and semantic_analysis |
+| CACHE-01 | Reuse unchanged preview analysis while applying new weights and current metadata. | Failing | Audit 05, rating and favorite transition |
+| CACHE-02 | Force-rescore downloads and analyzes current candidates again while retaining album identity. | Partial | test_album_generator, integrated mapping check open |
+| SCORE-01 | Explain the score from stored facts and configurable components without raw EXIF in score details. | Implemented | test_db and scoring_engine |
+| SCORE-02 | Meet the checked-in manifest gates under a documented detector mode. | Failing | Audit 08, golden evaluation |
+| DUP-01 | Select the best representative after scoring. Burst detection requires both time and visual similarity. | Implemented | test_duplicate_detection |
+| SEL-01 | Select up to the configured limit from remaining candidates by descending score. | Implemented | selection and golden ranking |
+| SEL-02 | Measure distinct events and reduce overrepresentation in selected albums. | Planned | Define examples and target before tuning |
+| SYNC-01 | Dry-run leaves server membership and confirmed local mappings unchanged. | Failing | Audit 03, simulate A to B then retry |
+| SYNC-02 | Repeated successful syncs avoid redundant writes and interrupted changes can recover. | Partial | Audit 06, test_album_manager and retry cases |
+| DATA-01 | Review explains selections separately for intersecting album windows. | Partial | Audit 11, reverse rule order |
+| QA-01 | Local and hosted checks use the same locked environment and verify Docker startup. | Partial | Audit 09, hosted run pending |
+| PRIV-01 | Keep personal data and response bodies out of routine diagnostics. | Partial | Inspect captured logs for synthetic markers |
+
+Open product decisions include handling manual members, an empty desired album, equivalent scores and the default scheduling mechanism. Document decisions [here](decisions/README.md) once agreed.

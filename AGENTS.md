@@ -3,9 +3,37 @@
 Guidance for coding agents and contributors working on this repository.
 
 This is an Immich photo curation service. It searches Immich, analyzes local
-previews, scores photo candidates, selects diverse highlights, and creates or
+previews, scores photo candidates, selects ranked highlights, and creates or
 updates generated albums. The default user experience is Docker-first; local
 Python commands are mainly for development and tuning.
+
+## Working agreement
+
+- Start with `git status -sb` and inspect relevant changes and tests. Preserve
+  concurrent work. Keep infrastructure changes separate from scoring experiments.
+- Use [the project guide](docs/README.md) to find requirements and evidence.
+  Pick one observable outcome and its requirement ID. Reproduce bugs before
+  fixing them where possible. Keep branches and commits focused. Review the
+  full diff and stage only intended paths when preparing a commit.
+- Use `$immich-highlights-qa` for regression work,
+  `$immich-highlights-scoring` for ranking experiments and
+  `$immich-highlights-release` for release preparation.
+- Use synthetic responses and temporary SQLite databases. See
+  [privacy](docs/PRIVACY.md) before live integration work. Dry-run still
+  requests private data and can change local mappings on affected versions.
+
+## Definition of done
+
+1. Link the change to a requirement or reported behavior. Add regression
+   coverage for fixes and tests at the lowest meaningful level for new behavior.
+2. Run the checks below. Compare failures with the same starting snapshot.
+   Report unresolved failures explicitly. Keep failed gates visible.
+3. Update requirements and user or operator docs for changed behavior.
+   Record consequential design choices in docs/decisions.
+4. Record durable verification in docs/VERIFICATION.md only after execution.
+   Separate automated, simulated and live evidence. Include skipped checks.
+5. Hand off the diff summary, test results and residual risk. Release readiness
+   also requires the checks in docs/OPERATIONS.md.
 
 ## Entry Points
 
@@ -24,10 +52,10 @@ Keep the pipeline modular:
 2. Filtering
 3. Technical analysis
 4. Semantic analysis
-5. Event detection
-6. Duplicate detection
-7. Scoring
-8. Diversity selection
+5. Event detection (planned)
+6. Scoring
+7. Duplicate detection
+8. Selection (diversity planned)
 9. Album generation
 
 Rules:
@@ -159,7 +187,10 @@ Keep README end-user first:
 
 ## Testing
 
-Before finishing code changes, run:
+Follow [the test guide](docs/TESTING.md). Use `./tools/test-local` for an
+isolated check of the working files. Before finishing code changes, run
+the following in a clean development environment without personal settings
+or on an isolated copy with the same virtual environment:
 
 ```bash
 .venv/bin/black .

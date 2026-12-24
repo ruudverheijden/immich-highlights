@@ -1,0 +1,50 @@
+# Test guide
+
+Use Python 3.14 and uv from the repository root. Install once with `uv sync --locked --extra dev`. Keep the checked-in model available. Use a disposable checkout for untrusted code.
+
+| Scope | Command |
+| --- | --- |
+| Format check, lint and all tests | `./tools/test-local` |
+| Album bookkeeping | `./tools/test-local -q tests/test_album_manager.py` |
+| Cache and orchestration | `./tools/test-local -q tests/test_album_generator.py tests/test_pipeline.py` |
+| API contracts | `./tools/test-local -q tests/test_immich_client.py` |
+| Score helpers | `./tools/test-local -q tests/test_scoring_engine.py` |
+| Ranking report | `./tools/test-local --golden` |
+
+The [runner](../tools/test-local) copies working Python files directly under src, tests and tools, the golden fixtures, model and example TOML files into a disposable directory. Add new nested modules or fixture directories to its input list when introducing them. It clears inherited variables and uses a temporary home. It does not block networking. Use mocked clients. Arguments select pytest only, except for --golden. A failed command returns nonzero. Compare any failures to [recorded evidence](VERIFICATION.md).
+
+For the canonical checks in [AGENTS.md](../AGENTS.md), use a clean checkout without private settings or an isolated snapshot as described in the verification record. Black without --check can rewrite files. Review any formatting diff. Avoid direct pytest in a checkout with personal .env settings.
+
+## Regression matrix
+
+| IDs | Reproduce and assert |
+| --- | --- |
+| DISC-01, DISC-02, FILTER-01 | Fix the clock, inspect both search payloads, change page size at the limit, widen context and exclude unrelated IDs. |
+| CACHE-01, CACHE-02, DATA-01 | Count previews across repeated passes. Change metadata only, then weights, then force a pass. Compare both rule orders in SQLite. |
+| SCORE-01, SCORE-02, DUP-01, SEL-01 | Use fixed facts, assert individual components and score limits. Test close timestamps with distant hashes, visual groups, representatives and ties. Follow [scoring](SCORING.md). |
+| SYNC-01, SYNC-02 | Seed A locally and remotely. Simulate B, assert A survives, apply B with a fake client, repeat with no writes, then interrupt remove/add and retry. |
+| RUN-01 through RUN-03 | Test the shipped command, configured host and exit code with a stub. A build or CLI help alone cannot prove a full pass. |
+
+## Offline Docker checks
+
+Use a temporary build context. These commands create a local image and use dummy Compose inputs. No production volumes are mounted.
+
+```sh
+context=$(mktemp -d)
+mkdir "$context/src"
+cp src/*.py "$context/src/"
+cp Dockerfile pyproject.toml uv.lock *.toml.example yolov8n.pt docker-compose.yml "$context/"
+(
+  cd "$context" || exit 1
+  IMMICH_API_URL=http://example.invalid IMMICH_API_KEY=fake docker compose --env-file /dev/null config
+  docker build -t highlights-local-check . &&
+  docker run --rm --network none highlights-local-check python app.py --help &&
+  docker run --rm --network none highlights-local-check python -c 'import cv2, ultralytics'
+)
+```
+
+Verify the rendered URL before using real credentials. Check that the model is packaged and performs a local inference with network disabled. For a full integration pass use a disposable Immich stub on an isolated network and fresh SQLite storage. No such stub is bundled yet. Record architecture, image identifier, exit status and untested boundaries. Keep real server testing separate.
+
+## Workflow changes
+
+Check shell syntax with `sh -n tools/test-local`. Validate skill frontmatter, template metadata, relative document links and referenced IDs. Test a passing selector, the full suite and the benchmark. Confirm expected failures propagate. Record changes to the baseline explicitly.
