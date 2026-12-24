@@ -5,7 +5,7 @@
 | Tables | Identity | Contents and lifetime |
 | --- | --- | --- |
 | assets | asset_id | Latest metadata, checksum, rating, capture time and EXIF |
-| technical_analysis | asset_id | Preview facts including pHash, brightness, blur and portrait quality |
+| technical_analysis | asset_id | Preview facts including pHash, brightness, normalized blur, grayscale entropy, edge density and portrait quality |
 | semantic_analysis | asset_id | Faces, user flags, labels, matches and additional detector facts |
 | asset_filter_results | asset_id + album_bucket | Eligibility, reason and context for each rule |
 | asset_scores | asset_id + album_bucket | Final score, raw score and component outputs. The current writer uses global scope |

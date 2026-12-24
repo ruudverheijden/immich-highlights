@@ -14,7 +14,7 @@ mkdir -p "$work"/src "$work"/tests/golden_images "$work"/tools
 cp src/*.py "$work/src/"
 cp tests/*.py "$work/tests/"
 cp tools/*.py "$work/tools/"
-cp -R tests/golden_images/images tests/golden_images/manifest.toml "$work/tests/golden_images/"
+cp -R tests/golden_images/images tests/golden_images/manifest.toml tests/golden_images/facts.json "$work/tests/golden_images/"
 cp .flake8 pyproject.toml *.toml.example yolov8n.pt "$work/"
 cd "$work"
 isolated() {

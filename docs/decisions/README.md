@@ -33,3 +33,9 @@ Journal new IDs before adding to a known album. Verify membership after each bat
 Phase 2B implementation choice for CACHE-01 and CACHE-02. A checksum identifies file contents. Fetch metadata and faces per candidate even on warm runs. Reuse image measurements and YOLO detections when the checksum and normalized faces match. Recompute current content and metadata inputs for each rule. This trades an extra face request on cache hits for detecting changes without always downloading a preview. Use force-rescore after changing detector weights.
 
 Use the existing Docker example as the common default for duplicate thresholds. A parity test compares all scoring defaults. Explicit user configuration takes precedence.
+
+## 0005 · Measure whole-frame sharpness at a common scale
+
+Phase 2C choice for SCORE-02. Large originals and small previews gave different Laplacian responses. Use the detector's 640-pixel maximum side for whole-frame measurements. Preserve existing face and portrait crop metrics. Add two configurable, independently reported penalties for low grayscale entropy and high edge density outside detected portraits.
+
+Use the presence of the new technical facts to invalidate older measurements once. Keep the original ranking gate, measured preferences and detector threshold. Freeze scoring inputs separately from the live evaluation to distinguish analysis drift from weight changes. See [verification](../VERIFICATION.md) for individual effects and known tradeoffs.

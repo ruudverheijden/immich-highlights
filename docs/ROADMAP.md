@@ -9,9 +9,9 @@ Use [requirements](REQUIREMENTS.md) for current behavior and [verification](VERI
 | 2A · Locally verified | RUN-02, RUN-01, RUN-03, CFG-01 and QA-01. Address 01, 02, 04 and 09 | Dummy URL forwarded, CPU image starts offline, one run and reliable exit, CI evidence |
 | 2B · Existing albums verified | SYNC-01 and SYNC-02. Address 03 and 06 | Mapping survives simulation, partial failure and retry. Document reconciliation for existing databases |
 | 2B · Locally verified | CACHE-01, CACHE-02, DISC-02 and configuration parity. Address 05, 07 and 10 | Changed metadata, missing inputs, page boundaries and duplicate threshold defaults compared |
-| 2C · P1 | SCORE-02. Isolate detector and scoring changes from 08 | Repeatable paired benchmark, explain helper behavior, satisfy gates |
+| 2C · Locally verified | SCORE-02. Isolate detector and scoring changes from 08 | Repeatable paired benchmark, explain helper behavior, satisfy gates |
 | 3 · P1 | DATA-01 and PRIV-01. Address 11, reduce repeated model loads and split orchestration | Cross-window replay, sanitized logs and cold/warm timing with output parity |
 | 4 · Product | SEL-02 and candidate coverage | Evaluate annotated events on held-out photos against the ranking baseline |
 | 5 · Operations | Scheduling, monitoring, recovery and release automation | Demonstrated restore, supported architectures and repeatable release process |
 
-Review ambiguous creation recovery under SYNC-02. Next compare the SCORE-02 variants under identical detector settings. Check the first hosted QA-01 run after push. Keep deployment blocked while the P0 checks fail. Preserve local scoring edits independently of the packaging work.
+Review ambiguous creation recovery under SYNC-02. Next address DATA-01 with reversed overlapping rules and verify ranking on independent examples. Check the first hosted QA-01 run after push. Keep deployment blocked while the P0 checks fail. Preserve local scoring edits independently of the packaging work.

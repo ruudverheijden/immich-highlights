@@ -11,6 +11,10 @@ Dry-run updates local analysis but leaves the album mappings and pending additio
 - Earlier dry-runs could overwrite the local ownership list. Compare a pre-incident backup with current membership before resuming writes. A missing desired photo will be restored. Extra photos absent from the ownership list are retained because their origin is unknown. A manual photo incorrectly recorded as managed by an earlier release may need manual reconciliation.
 - Review exports use the managed list. Manual additions are visible in Immich and may make the album larger than the rule limit.
 
+## Phase 2C cache refresh
+
+Plan for one preview download per eligible legacy asset lacking texture facts. A normal run handles this automatically. A trial against a disposable database does not warm the persistent cache. For rollback, restore the matching pre-upgrade database backup to avoid mixing sharpness scales.
+
 ## Scheduling and upgrades
 
 1. Stop the old restart-enabled service before switching. Preserve the db folder, configuration and previous image. Verify the destination host, especially if the older Compose file ignored your .env URL. Never reuse mappings from another server.

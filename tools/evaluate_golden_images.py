@@ -8,6 +8,8 @@ analysis and scoring without requiring Immich.
 from __future__ import annotations
 
 import argparse
+import hashlib
+import json
 from dataclasses import dataclass
 from pathlib import Path
 import statistics
@@ -28,7 +30,10 @@ from src.scoring_engine import (  # noqa: E402
     load_scoring_config,
 )
 from src.selection import select_top_scored_assets  # noqa: E402
-from src.semantic_analysis import analyze_semantic_metadata  # noqa: E402
+from src.semantic_analysis import (  # noqa: E402
+    analyze_semantic_metadata,
+    detect_people_with_yolo,
+)
 from src.technical_analysis import analyze_technical_image  # noqa: E402
 
 
@@ -69,6 +74,7 @@ class GoldenEvaluation:
     reject_leak_count: int
     min_top_accept_recall: float
     max_reject_leak_count: int
+    mode: str
 
     @property
     def passed(self) -> bool:
@@ -134,16 +140,21 @@ def score_golden_image(
     with Image.open(image.path) as opened:
         pil_image = opened.convert("RGB")
 
-    technical = analyze_technical_image(pil_image, image.faces)
+    detections = detect_people_with_yolo(pil_image, strict=True)
     semantic = analyze_semantic_metadata(
         image.metadata,
         pil_image,
         immich_faces=image.faces,
         content_filter_matches=image.content_filter_matches,
         content_filter_penalty=image.content_filter_penalty,
+        person_detector=lambda *args, **kwargs: detections,
     )
-    details = {**technical, **semantic}
-    score_details = calculate_score_details(details, scoring_config)
+    technical = analyze_technical_image(pil_image, semantic["faces"])
+    return _score_facts(image, {**technical, **semantic}, scoring_config)
+
+
+def _score_facts(image, facts, scoring_config):
+    score_details = calculate_score_details(facts, scoring_config)
     return GoldenResult(
         image=image,
         app_score=score_details["score"],
@@ -153,13 +164,67 @@ def score_golden_image(
     )
 
 
+def _fixture_digest(manifest_path, images):
+    digest = hashlib.sha256(Path(manifest_path).read_bytes())
+    for image in images:
+        digest.update(hashlib.sha256(image.path.read_bytes()).digest())
+    return digest.hexdigest()
+
+
+def save_facts(path, manifest_path, evaluation):
+    """Freeze measured inputs without target tiers, scores or expected rankings."""
+    images = [r.image for r in evaluation.results]
+    fields = {
+        "blur_variance",
+        "gray_entropy",
+        "edge_density",
+        "dimensions",
+        "face_count",
+        "face_quality",
+        "person_present",
+        "rating",
+        "iso",
+        "exposure_seconds",
+        "has_location",
+        "is_favorite",
+        "is_edited",
+        "hist_std",
+        "brightness",
+        "portrait_quality",
+        "content_filter_penalty",
+        "phash",
+    }
+    snapshot = {
+        "fixtures_sha256": _fixture_digest(manifest_path, images),
+        "model_sha256": hashlib.sha256((ROOT / "yolov8n.pt").read_bytes()).hexdigest(),
+        "inputs": {
+            r.image.asset_id: {k: v for k, v in r.inputs.items() if k in fields}
+            for r in evaluation.results
+        },
+    }
+    Path(path).write_text(json.dumps(snapshot, sort_keys=True, indent=2) + "\n")
+
+
 def evaluate_manifest(
     manifest_path: str | Path,
     scoring_config: ScoringConfig = DEFAULT_SCORING_CONFIG,
+    *,
+    replay=None,
 ) -> GoldenEvaluation:
     """Evaluate all images in a manifest and calculate benchmark metrics."""
     settings, images = load_manifest(manifest_path)
-    results = [score_golden_image(image, scoring_config) for image in images]
+    if len({image.asset_id for image in images}) != len(images):
+        raise ValueError("Duplicate fixture ID")
+    if replay:
+        snapshot = json.loads(Path(replay).read_text())
+        if snapshot["fixtures_sha256"] != _fixture_digest(manifest_path, images):
+            raise ValueError("Frozen facts do not match the manifest and fixture files")
+        results = [
+            _score_facts(image, snapshot["inputs"][image.asset_id], scoring_config)
+            for image in images
+        ]
+    else:
+        results = [score_golden_image(image, scoring_config) for image in images]
     scored_assets = [(result.image.asset_id, result.app_score) for result in results]
     non_reject_count = sum(
         1 for result in results if result.image.expected_tier != "reject"
@@ -206,6 +271,7 @@ def evaluate_manifest(
 
     return GoldenEvaluation(
         results=results,
+        mode="frozen facts" if replay else "YOLO CPU",
         selected_ids=selected_ids,
         duplicate_groups=duplicate_groups,
         spearman_correlation=spearman_correlation(
@@ -262,6 +328,7 @@ def render_report(evaluation: GoldenEvaluation) -> str:
     """Render a human-readable evaluation report."""
     lines = [
         "Golden image evaluation",
+        f"mode: {evaluation.mode}",
         f"passed: {evaluation.passed}",
         f"spearman_correlation: {evaluation.spearman_correlation:.3f} (report only)",
         (
@@ -281,6 +348,19 @@ def render_report(evaluation: GoldenEvaluation) -> str:
         key=lambda result: result.app_score,
         reverse=True,
     )
+    limit = len(evaluation.selected_ids)
+    if (
+        0 < limit < len(ranked)
+        and ranked[limit - 1].app_score == ranked[limit].app_score
+    ):
+        cutoff = ranked[limit - 1].app_score
+        tied = [r for r in ranked if r.app_score == cutoff]
+        slots = limit - sum(r.app_score > cutoff for r in ranked)
+        lines.insert(
+            -2,
+            f"cutoff tie: {slots} of {len(tied)} at {cutoff} points "
+            "(manifest order)",
+        )
     for result in ranked:
         selected = "*" if result.image.asset_id in evaluation.selected_ids else " "
         lines.append(
@@ -310,6 +390,11 @@ def main(argv: list[str] | None = None) -> int:
         "--scoring-config",
         help="Optional scoring.toml override to evaluate",
     )
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--save-facts", type=Path, help="Save live measurements to JSON")
+    mode.add_argument(
+        "--replay", type=Path, help="Rescore frozen JSON without inference"
+    )
     args = parser.parse_args(argv)
 
     scoring_config = (
@@ -317,7 +402,9 @@ def main(argv: list[str] | None = None) -> int:
         if args.scoring_config
         else DEFAULT_SCORING_CONFIG
     )
-    evaluation = evaluate_manifest(args.manifest, scoring_config)
+    evaluation = evaluate_manifest(args.manifest, scoring_config, replay=args.replay)
+    if args.save_facts:
+        save_facts(args.save_facts, args.manifest, evaluation)
     print(render_report(evaluation))
     return 0 if evaluation.passed else 1
 

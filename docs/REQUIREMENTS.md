@@ -16,14 +16,14 @@ Status follows the latest [verification record](VERIFICATION.md). Implemented me
 | CACHE-01 | Reuse unchanged preview analysis while applying new weights and current metadata. | Implemented | Warm metadata, face changes, labels and weight tests |
 | CACHE-02 | Force-rescore downloads and analyzes current candidates again while retaining album identity. | Implemented | Unit and offline CLI tests with existing mappings |
 | SCORE-01 | Explain the score from stored facts and configurable components without raw EXIF in score details. | Implemented | test_db and scoring_engine |
-| SCORE-02 | Meet the checked-in manifest gates under a documented detector mode. | Failing | Audit 08, golden evaluation |
+| SCORE-02 | Meet the checked-in manifest gates under a documented detector mode. | Implemented | Phase 2C live and frozen benchmark plus adverse tie order |
 | DUP-01 | Select the best representative after scoring. Burst detection requires both time and visual similarity. | Implemented | test_duplicate_detection |
 | SEL-01 | Select up to the configured limit from remaining candidates by descending score. | Implemented | selection and golden ranking |
 | SEL-02 | Measure distinct events and reduce overrepresentation in selected albums. | Planned | Define examples and target before tuning |
 | SYNC-01 | Dry-run leaves server membership and confirmed local mappings unchanged. | Implemented | Simulate then apply with a recording client |
 | SYNC-02 | Repeated successful syncs avoid redundant writes and interrupted changes can recover. | Partial | Existing IDs recover after partial changes. A lost create response without an ID still needs operator review |
 | DATA-01 | Review explains selections separately for intersecting album windows. | Partial | Audit 11, reverse rule order |
-| QA-01 | Local and hosted checks use the same locked environment and verify Docker startup. | Partial | Phase 2A local checks passed for packaging. Hosted run pending, scoring failures remain |
+| QA-01 | Local and hosted checks use the same locked environment and verify Docker startup. | Partial | Phase 2C local suite and packaging pass. Hosted run pending |
 | PRIV-01 | Keep personal data and response bodies out of routine diagnostics. | Partial | Inspect captured logs for synthetic markers |
 
 The open ranking decision concerns equivalent scores. Manual members and empty selections follow decision 0003. Document decisions [here](decisions/README.md) once agreed.

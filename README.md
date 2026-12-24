@@ -354,6 +354,17 @@ and tune from there.
 
 ## Scoring Config
 
+Whole-photo sharpness is measured on a grayscale copy up to 640 pixels on
+the longest side. The first run after upgrading reanalyzes older cached
+candidates once to collect the new measurements. Allow time for downloads.
+Album IDs are preserved. Later weight changes reuse the refreshed cache.
+
+Two optional penalties reduce the ranking of images with very few effective
+gray levels or unusually dense edges. Both skip photos with a detected
+person or face. If minimalist photos or detailed landscapes rank too low,
+set `low_entropy_penalty` or `high_edge_density_penalty` to 0 under
+`[technical_quality]`. See [the comparison](docs/SCORING.md).
+
 Local defaults now match the Docker example for duplicate detection. Without
 an override, pHash distance changes from 6 to 10, burst duration from 2 to 5
 seconds and burst distance from 10 to 14. Set the previous values explicitly
@@ -475,11 +486,14 @@ Run the golden-image scoring benchmark:
 ./tools/test-local --golden
 ```
 
+For a repeatable comparison of weights on the same recorded inputs, use
+`./tools/test-local --golden --replay tests/golden_images/facts.json`.
+
 The benchmark uses checked-in fixture images with human scores in
 `tests/golden_images/manifest.toml`. Add more `[[image]]` entries and
 matching files under `tests/golden_images/images/` to tune scoring
 against known examples. The pytest suite also runs this benchmark as a quality
-gate.
+gate. See [testing](docs/TESTING.md) to refresh the snapshot after fixture changes.
 
 ## Developer Notes
 

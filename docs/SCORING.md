@@ -2,7 +2,18 @@
 
 [ScoringConfig](../src/scoring_engine.py) defines built-in weights. [scoring.toml.example](../scoring.toml.example) supplies the Docker configuration. Record the actual file or defaults used. Phase 2B aligned the built-in thresholds with the packaged configuration. The historical audit records the earlier difference.
 
-The engine adds configured components to the base score, retains the raw sum and clamps the displayed score to 0–100. Inspect raw values when scores saturate. A face, a YOLO person detection and an Immich rating are distinct facts. The local phase 0 experiment gates high sharpness and large-image bonuses on person detection and limits the portrait bonus without a detected person. Its helper expectations remain unresolved.
+The engine adds configured components to the base score, retains the raw sum and clamps the displayed score to 0–100. Inspect raw values when scores saturate. A face, a YOLO person detection and an Immich rating are distinct facts. High sharpness and large-image bonuses require a detected person. Without one, the portrait bonus is capped at four points. A small or blurry photo still receives its normal penalty. Pass person_present by keyword to the helpers.
+
+## How whole-frame measurements affect ranking
+
+Use an 8-bit grayscale copy reduced proportionally to a maximum side of 640 pixels. Smaller images are never enlarged. Measure Laplacian variance, histogram entropy and Canny edge density on this copy. Keep original preview dimensions, pHash, face crops and subject/background measurements independent.
+
+| Component | Default behavior for a photo without detected people or faces |
+| --- | --- |
+| low_entropy | Subtract 8 below 6 bits of grayscale entropy. Limited-tone graphics can otherwise earn high contrast scores. |
+| high_edge_density | Subtract 5 when over 20% of pixels are edges using Canny thresholds 80 and 160. Repeated detail can otherwise look like a sharp subject. |
+
+The penalties can combine. Set either weight to zero to disable it. Mist, snow, minimalist compositions and busy scenery can trigger these heuristics. The [phase 2C comparison](golden-phase2c.csv) is a tuning result on the original fixtures. Generalization to a personal library remains unverified. In particular, the dog portrait shares the cutoff score with five other fixtures. Its selection depends on input order.
 
 Smart search ranks matches within a query. Preserve every label for review. Choose the lowest rank number across matching filters and bound that single penalty by content_filter_min_penalty. Discard matches outside the original candidate set even when the context widens.
 

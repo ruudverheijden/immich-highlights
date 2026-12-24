@@ -15,6 +15,20 @@ The [runner](../tools/test-local) copies working Python files directly under src
 
 For the canonical checks in [AGENTS.md](../AGENTS.md), use a clean checkout without private settings or an isolated snapshot as described in the verification record. Black without --check can rewrite files. Review any formatting diff. Avoid direct pytest in a checkout with personal .env settings.
 
+## Golden benchmark modes
+
+- Live inference uses the shipped YOLO weights on CPU at confidence 0.5. Detector errors fail evaluation. The normal service continues with its existing warning behavior.
+- Run `./tools/test-local --golden --replay tests/golden_images/facts.json` to score pinned facts without inference. Add `--scoring-config scoring.toml.example` to compare a configuration. Replay reads human targets from the manifest and checks the manifest and fixture digest. The model digest records provenance.
+- After an intentional change to fixture files, manifest or analysis, generate a separate candidate snapshot with the command below. Review score, ranking and measurement differences before replacing the tracked file. Use the same frozen inputs across scoring-only changes. Relative outputs inside the runner disappear with its disposable directory.
+
+```sh
+candidate=$(mktemp)
+./tools/test-local --golden --save-facts "$candidate"
+./tools/test-local --golden --replay "$candidate"
+```
+
+The test suite runs both modes. A third check orders equal scores with rejects first and accepts last to exercise the least favorable cutoff order. This permutation is a test only. Selection in the application uses the original candidate order.
+
 ## Regression matrix
 
 | IDs | Reproduce and assert |

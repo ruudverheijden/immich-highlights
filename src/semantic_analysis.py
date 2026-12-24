@@ -61,6 +61,8 @@ def detect_people_with_yolo(
     pil_image,
     max_size: int = 640,
     confidence_threshold: float = 0.5,
+    *,
+    strict: bool = False,
 ) -> list[dict]:
     """Use a lightweight YOLO model to detect people on CPU-only systems."""
     if pil_image is None:
@@ -69,6 +71,8 @@ def detect_people_with_yolo(
     try:
         import numpy as np
     except ImportError:
+        if strict:
+            raise
         return []
 
     try:
@@ -88,6 +92,8 @@ def detect_people_with_yolo(
 
         model = _load_yolo_model()
         if model is None:
+            if strict:
+                raise RuntimeError("YOLO model unavailable during evaluation")
             logger.warning("YOLO detector is unavailable; no labels will be produced")
             return []
 
@@ -98,6 +104,7 @@ def detect_people_with_yolo(
             conf=confidence_threshold,
             device="cpu",
             max_det=50,
+            verbose=False,
         )
         detections = []
         for result in results:
@@ -123,6 +130,8 @@ def detect_people_with_yolo(
             logger.debug("YOLO produced no detections for this image")
         return detections
     except Exception as exc:
+        if strict:
+            raise
         logger.warning("YOLO detection failed: %s", exc)
         return []
 

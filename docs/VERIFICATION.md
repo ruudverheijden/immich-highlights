@@ -152,3 +152,31 @@ Working changes on 8beba3b. Six regressions reproduced before implementation cov
 The loopback HTTP stub retained each manual member across three mapped buckets. Dry-runs did not write to albums or alter confirmed mappings. Two write-enabled simulated passes together issued one PUT and one DELETE per bucket. SQLite tests covered partial additions and removals, restarting after a lost response with a changed selection, missing legacy members, and failed verification after creation with a known ID.
 
 No production server, real album mutation, hosted CI or phase 2B AMD64 rebuild was used. Recovery cannot infer the identity of an album if creation succeeds remotely and no ID reaches local storage. Earlier mapping corruption may require a backup to recover ownership. The per-album review history limitation DATA-01 remains open.
+
+## Phase 2C · 24 December 2026
+
+Compared working changes with b752cc6. The original manifest, 35 fixtures, four accepted examples, 21 rejects, order, model and confidence 0.5 were preserved. The two helper failures reproduced with the old unconditional expectations. Tests now check bonuses with a detected person and separately verify absent-person caps and penalties.
+
+### Controlled comparisons
+
+Rescored the same measured inputs using either the original or scaled Laplacian variance. Switched each texture penalty independently. [Per-photo ranks and component changes](golden-phase2c.csv) use the previous working scores from the historical CSV, checked against all 35 baseline scores. Component differences precede clamping.
+
+| Sharpness | Texture penalties | Accepted in top ten | Rejects in top ten | Spearman |
+| --- | --- | ---: | ---: | ---: |
+| Original | None | 3 | 3 | 0.504 |
+| Original | Low entropy | 3 | 2 | 0.584 |
+| Original | Dense edges | 3 | 2 | 0.513 |
+| Original | Both | 3 | 1 | 0.593 |
+| Scaled | None | 4 | 4 | 0.648 |
+| Scaled | Low entropy | 4 | 3 | 0.735 |
+| Scaled | Dense edges | 4 | 2 | 0.663 |
+| Scaled | Both | 4 | 1 | 0.750 |
+
+Dog-portrait, backpack-cyclist and night-city-view entered. The yellow-blue pattern, black-white-desks and brick-building left. Backpack-cyclist is the remaining reject, gaining 30 points when scaled sharpness crosses both thresholds. Four of six tied images at 54 fit the selection. With adverse ordering the dog portrait drops out, leaving three accepts and one reject, still within limits.
+
+### Executed checks
+
+- Black left 36 Python files unchanged and Flake8 passed. The canonical isolated Python suite and tools/test-local both passed all 154 tests.
+- Live YOLO evaluation, frozen replay and the network-disabled Linux ARM64 container using packaged scoring.toml produced the same top ten and reported metrics. The container used read-only fixture and evaluator mounts.
+- tools/test-docker highlights-phase2c passed CPU inference, simulated synchronization, dry-run, retry and HTTP failure on ARM64 image a95d397e7382.
+- These 35 images were used for tuning. No independent holdout, private library, hosted CI or phase 2C AMD64 run was evaluated. Results cover ranked fixtures before album deduplication.
