@@ -6,6 +6,8 @@ from pathlib import Path
 try:
     from .asset_discovery import get_asset_id, iter_rule_assets
     from .asset_processing import AnalysisSession, score_or_reuse_asset
+    from .db import store_event_memberships
+    from .event_detection import capture_time, detect_events
     from .duplicate_detection import deduplicate_scored_assets
     from .filtering import filter_album_candidates
     from .scoring_engine import DEFAULT_SCORING_CONFIG
@@ -14,6 +16,8 @@ try:
 except ImportError:
     from asset_discovery import get_asset_id, iter_rule_assets
     from asset_processing import AnalysisSession, score_or_reuse_asset
+    from db import store_event_memberships
+    from event_detection import capture_time, detect_events
     from duplicate_detection import deduplicate_scored_assets
     from filtering import filter_album_candidates
     from scoring_engine import DEFAULT_SCORING_CONFIG
@@ -50,6 +54,7 @@ def curate_assets_for_rule(
         logger,
     )
     scored = []
+    times = {}
     penalized_candidate_count = 0
     for asset in included_candidates:
         asset_id = get_asset_id(asset)
@@ -70,6 +75,9 @@ def curate_assets_for_rule(
         )
         if result:
             scored.append(result)
+            metadata, _ = session.read(asset_id)
+            times[asset_id] = capture_time(asset, metadata)
+    events = detect_events(times)
     logger.info(
         "Album candidates=%s, included=%s, scored=%s, "
         "candidates_with_content_penalty=%s",
@@ -96,4 +104,6 @@ def curate_assets_for_rule(
             else []
         ),
     )
-    return select_top_scored_assets(deduplicated, rule.limit)
+    selected = select_top_scored_assets(deduplicated, rule.limit)
+    store_event_memberships(conn, rule.bucket, events, selected)
+    return selected

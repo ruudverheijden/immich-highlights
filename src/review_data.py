@@ -393,6 +393,10 @@ def build_pipeline_summary_for_bucket(
             },
         },
     ]
+    if bucket is not None and has_events(cur.connection):
+        stages.insert(
+            -1, {"title": "Event coverage", "metrics": event_metrics(cur, bucket)}
+        )
     return {"label": label, "stages": stages}
 
 
@@ -412,3 +416,46 @@ def load_pipeline_summaries(db_path: str, albums: list[dict]) -> dict[str, dict]
         )
     conn.close()
     return summaries
+
+
+def has_events(conn):
+    return (
+        conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' "
+            "AND name='event_memberships'"
+        ).fetchone()
+        is not None
+    )
+
+
+def event_metrics(cur, bucket):
+    """Compare local picks with scored candidates in the same window."""
+    total, covered, largest, unknown, picked_unknown = cur.execute(
+        """SELECT COUNT(event_number),
+                  COUNT(CASE WHEN picks > 0 THEN event_number END),
+                  MAX(CASE WHEN event_number IS NOT NULL THEN picks END),
+                  MAX(CASE WHEN event_number IS NULL THEN size END),
+                  MAX(CASE WHEN event_number IS NULL THEN picks END)
+           FROM (SELECT event_number, COUNT(*) AS size, SUM(selected) AS picks
+                 FROM event_memberships WHERE album_bucket=? GROUP BY event_number)""",
+        (bucket,),
+    ).fetchone()
+    return {
+        "Events": total,
+        "Events in local picks": covered,
+        "Most picks from one event": largest or 0,
+        "Unassigned": unknown or 0,
+        "Unassigned picks": picked_unknown or 0,
+    }
+
+
+def event_statuses(conn):
+    if not has_events(conn):
+        return {}
+    return {
+        (key, bucket): {"event": number, "picked": bool(picked)}
+        for key, bucket, number, picked in conn.execute(
+            "SELECT asset_id, album_bucket, event_number, selected "
+            "FROM event_memberships"
+        )
+    }

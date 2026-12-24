@@ -443,6 +443,19 @@ default report shows the latest score per photo with per-album status rows.
 Run curation once after upgrading to populate the new tables. Dry-run works
 for scores and leaves confirmed membership unchanged.
 
+### Event coverage
+
+After a normal run or dry-run, open the report for one bucket. The Event
+coverage card compares estimated events among scored candidates with events
+represented by local picks. It also shows the largest number of picks from
+one event. A photo without a usable capture time is counted separately.
+Local picks show the selection before sync. Album membership shows the last
+confirmed state. The summary covers the whole bucket even with `--limit`.
+
+Event numbers are temporary within each album. A gap over 90 minutes or a
+span over six hours starts a new event. These estimates leave ranking and
+album contents unchanged. Candidate limits can hide parts of a time window.
+
 Labels you enter in the report are stored only in your browser's local storage.
 The export downloads thumbnails to `review/thumbnails/` using `IMMICH_API_KEY`,
 so the report does not depend on browser authentication or remote thumbnail
@@ -528,6 +541,7 @@ The current implementation separates the main album flow into stage modules:
   contrast, perceptual hash, and portrait quality
 - `src/semantic_analysis.py`: Immich/user facts, face metadata, location,
   content-filter labels, and content-filter matching
+- `src/event_detection.py`: group scored candidates by capture time for review
 - `src/duplicate_detection.py`: pHash near-duplicate grouping after scoring
 - `src/selection.py`: album asset selection from scored candidates
 - `src/album_generator.py`: final Immich album create/update sync
@@ -544,10 +558,10 @@ The target architecture is to split those internals into independent stages:
 - filtering
 - technical analysis
 - semantic analysis
+- scoring
 - event detection
 - duplicate detection
-- scoring
-- diversity selection
+- selection (diversity planned)
 - album generation
 
 The guiding rule for future contributors: analysis stages should produce facts,
@@ -562,6 +576,7 @@ The database now has separate stage-oriented tables alongside the legacy
 `processed_assets` cache used by the current review/export flow:
 
 - `assets`: Immich-sourced metadata from asset discovery
+- `event_memberships`: estimated groups and local picks per album
 - `asset_filter_results`: per-album filtering decisions and reasons
 - `technical_analysis`: objective image facts such as blur, brightness,
   contrast, perceptual hash, and portrait quality

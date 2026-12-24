@@ -15,6 +15,7 @@ try:
     from .review_data import (
         ranked_candidates,
         membership_scores,
+        event_statuses,
         parse_json,
         load_pipeline_summaries,
     )
@@ -22,6 +23,7 @@ except ImportError:
     from review_data import (
         ranked_candidates,
         membership_scores,
+        event_statuses,
         parse_json,
         load_pipeline_summaries,
     )
@@ -232,6 +234,7 @@ def load_filter_memberships(db_path: str) -> dict[str, list[dict]]:
     )
     rows = cur.fetchall()
     scores = membership_scores(conn)
+    events = event_statuses(conn)
     conn.close()
 
     memberships = {}
@@ -239,6 +242,7 @@ def load_filter_memberships(db_path: str) -> dict[str, list[dict]]:
         memberships.setdefault(asset_id, []).append(
             {
                 "bucket": bucket,
+                **events.get((asset_id, bucket), {}),
                 **scores.get((asset_id, bucket), {}),
                 "included": bool(included),
                 "reason": reason,
@@ -307,6 +311,11 @@ def attach_pipeline_statuses(
                     **(
                         {"score": filter_row["score"], "labels": filter_row["labels"]}
                         if filter_row and "score" in filter_row
+                        else {}
+                    ),
+                    **(
+                        {"event": filter_row["event"], "picked": filter_row["picked"]}
+                        if filter_row and "event" in filter_row
                         else {}
                     ),
                     "candidate": "yes" if filter_row else "no",
@@ -445,6 +454,10 @@ def render_pipeline_status(asset: dict) -> str:
         if "score" in status:
             labels = html.escape(", ".join(status["labels"]) or "—")
             context = f"<span>Score: {int(status['score'])} · Labels: {labels}</span>"
+        if "event" in status:
+            number = int(status["event"]) if status["event"] else "unassigned"
+            picked = "yes" if status["picked"] else "no"
+            context += f"<span>Event: {number} · Local pick: {picked}</span>"
         rows.append(
             "<div class='pipeline-status-row'>"
             f"{context}"

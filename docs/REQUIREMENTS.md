@@ -19,7 +19,7 @@ Status follows the latest [verification record](VERIFICATION.md). Implemented me
 | SCORE-02 | Meet the checked-in manifest gates under a documented detector mode. | Implemented | Phase 2C live and frozen benchmark plus adverse tie order |
 | DUP-01 | Select the best representative after scoring. Burst detection requires both time and visual similarity. | Implemented | test_duplicate_detection |
 | SEL-01 | Select up to the configured limit from remaining candidates by descending score. | Implemented | selection and golden ranking |
-| SEL-02 | Measure distinct events and reduce overrepresentation in selected albums. | Planned | Define examples and target before tuning |
+| SEL-02 | Measure distinct events and reduce overrepresentation in selected albums. | Partial | Event coverage measured per bucket. Validate groups and compare selection policies on independent examples before tuning |
 | SYNC-01 | Dry-run leaves server membership and confirmed local mappings unchanged. | Implemented | Simulate then apply with a recording client |
 | SYNC-02 | Repeated successful syncs avoid redundant writes and interrupted changes can recover. | Partial | Existing IDs recover after partial changes. A lost create response without an ID still needs operator review |
 | DATA-01 | Review explains selections separately for intersecting album windows. | Implemented | Reversed windows, SQLite, scoped HTML and empty rerun |

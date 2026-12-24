@@ -106,6 +106,10 @@ def main():
                 ("sample", bucket)
                 for bucket in ("last-week", "last-month", "last-year")
             }
+            assert db.execute(
+                "SELECT COUNT(*) FROM event_memberships "
+                "WHERE selected=1 AND event_number IS NULL"
+            ).fetchone() == (3,)
             assert db.execute("SELECT COUNT(*) FROM album_mappings").fetchone() == (0,)
             for bucket in ("last-week", "last-month", "last-year"):
                 albums[bucket] = {"old", "manual"}

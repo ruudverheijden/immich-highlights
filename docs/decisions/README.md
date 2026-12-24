@@ -45,3 +45,11 @@ Use the presence of the new technical facts to invalidate older measurements onc
 For DATA-01, store matched labels and penalties separately from score outputs, keyed by bucket and asset. Replace candidate rows when a bucket runs. Keep shared metadata and the legacy cache for compatibility. Historical global scores cannot reconstruct previous windows.
 
 Reuse the first metadata, faces and preview measurements for each asset in one synchronous pass. This uses memory proportional to distinct candidates and defers concurrent library edits until the next pass. Reuse a successfully loaded detector for the process. A failed initialization remains retryable. Duplicate reads happen on demand and a failed lookup uses local grouping for that pass.
+
+## 0007 · Measure event coverage before changing selection
+
+For SEL-02, group scored candidates per rule before duplicate suppression. Use the original EXIF capture time, then fileCreatedAt and localDateTime. Ignore upload time. Convert explicit offsets to UTC and compare floating timestamps separately. Allow a 90-minute gap and a six-hour span, inclusive. The span caps chains of consecutive photos. Unknown times remain eligible and count separately. A single dated candidate counts as one event.
+
+These provisional thresholds need validation. They can merge nearby activities or split a long visit. No GPS, face identity, additional API calls or scoring weights are needed. Recompute ordinals each run. Compare representation against the local selection after deduplication and limiting, independently of remote writes.
+
+For the next phase compare identical candidate sets and album sizes. Seek more represented events and fewer picks from the dominant event on concentrated examples. Check for quality regressions on independently labeled photos before changing defaults.

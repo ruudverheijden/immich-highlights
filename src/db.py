@@ -88,6 +88,15 @@ CREATE TABLE IF NOT EXISTS album_semantic_analysis (
     FOREIGN KEY(asset_id) REFERENCES assets(asset_id) ON DELETE CASCADE
 );
 
+CREATE TABLE IF NOT EXISTS event_memberships (
+    album_bucket TEXT NOT NULL,
+    asset_id TEXT NOT NULL,
+    event_number INTEGER,
+    selected INTEGER NOT NULL CHECK (selected IN (0,1)),
+    PRIMARY KEY (album_bucket, asset_id),
+    FOREIGN KEY(asset_id) REFERENCES assets(asset_id) ON DELETE CASCADE
+);
+
 CREATE TABLE IF NOT EXISTS asset_scores (
     -- Explainable score output for a specific scoring context.
     asset_id TEXT,
@@ -710,5 +719,21 @@ def upsert_album_mapping(conn, bucket, album_id, album_name, asset_ids, *, pendi
 
 def clear_rule_candidates(conn, bucket):
     """Replace the current candidate set without touching shared facts or mappings."""
-    for table in ("asset_filter_results", "album_semantic_analysis", "asset_scores"):
+    for table in (
+        "event_memberships",
+        "asset_filter_results",
+        "album_semantic_analysis",
+        "asset_scores",
+    ):
         conn.execute(f"DELETE FROM {table} WHERE album_bucket = ?", (bucket,))
+
+
+def store_event_memberships(conn, bucket, groups, selected):
+    """Save the current local selection even when sync is simulated."""
+    chosen = set(selected)
+    with conn:
+        conn.executemany(
+            "INSERT INTO event_memberships "
+            "(album_bucket, asset_id, event_number, selected) VALUES (?, ?, ?, ?)",
+            ((bucket, key, number, key in chosen) for key, number in groups.items()),
+        )

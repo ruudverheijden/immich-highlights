@@ -559,6 +559,12 @@ def test_overlapping_windows_keep_independent_scores(tmp_path, monkeypatch, capl
     ]
     for rules in ([week, month], [month, week]):
         client = FakeClient()
+        client.iter_assets = lambda **kwargs: iter(
+            [
+                {"id": "a1", "fileCreatedAt": "2026-06-01T10:00:00Z"},
+                {"id": "a2", "fileCreatedAt": "2026-06-01T16:00:00Z"},
+            ]
+        )
         client.face_calls = []
         client.duplicate_calls = []
         client.get_asset_faces = lambda key: client.face_calls.append(key) or []
@@ -608,6 +614,9 @@ def test_overlapping_windows_keep_independent_scores(tmp_path, monkeypatch, capl
                 expected
             )
             assert stages["Scoring"]["metrics"]["Lowest score"] == row["score"]
+            coverage = stages["Event coverage"]["metrics"]
+            assert coverage["Events"] == 2
+            assert coverage["Events in local picks"] == 1
         run()
         assert len(client.preview_calls) == 2
         run(True)
@@ -627,6 +636,8 @@ def test_overlapping_windows_keep_independent_scores(tmp_path, monkeypatch, capl
                 bucket=bucket,
                 download_thumbnails=False,
             )
+            picked = 2 if bucket == "week" else 1
+            assert f"Event: {picked} · Local pick: yes" in report.read_text()
             assert ("PRIVATE-label" in report.read_text()) == (bucket == "week")
 
         client.iter_assets = lambda **kwargs: iter([])

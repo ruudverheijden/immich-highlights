@@ -191,3 +191,11 @@ Compared with d234dc9. Initial regression cases exposed missing bucket scores an
 - CPU golden evaluation passed with recall 1.000, one reject and Spearman 0.750. All 35 final scores compared equal. Timed two consecutive manifest evaluations per version in one fresh process per version after imports. First and second wall times were 4.371 and 3.049 seconds before, 4.200 and 2.920 after. Total YOLO constructions fell from 70 to 1. Both passes performed inference. These single measurements exclude network and SQLite costs and do not predict production throughput.
 
 No live Immich calls, hosted CI, NAS deployment or independent preference set were tested.
+
+## Phase 4A · SEL-02 measurement
+
+Starting snapshot 0184ea9. Five focused cases passed. In an isolated locked development copy Black left 40 files unchanged, Flake8 passed and pytest passed 162 tests in 19.47 s. The isolated test-local run passed 162 tests in 5.31 s including the golden gate.
+
+Synthetic cases covered midnight, timezone offsets, floating clocks, invalid and missing times, inclusive gap and span boundaries, reversed input, stale bucket removal and legacy review compatibility. A five-photo example represented one of two events with two picks from the same event and one unassigned pick. Reversing weekly and monthly rules retained the expected winners and showed each local pick in scoped HTML.
+
+Offline Docker passed CPU inference, dry-runs, sync, retry and HTTP failure. All three buckets recorded the sample without capture time as unassigned and selected. No live library, hosted CI or independently annotated events were used. This verifies measurement behavior only. Event accuracy and diversity gains remain open.
