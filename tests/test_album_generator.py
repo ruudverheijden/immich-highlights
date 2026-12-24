@@ -117,29 +117,43 @@ def make_rule():
     )
 
 
-def test_score_or_reuse_asset_uses_cached_score_when_checksum_matches(tmp_path):
-    """A cached score avoids downloading and re-analyzing the same photo."""
-    conn = init_db(str(tmp_path / "test.db"))
-    upsert_processed_asset(conn, "a1", "checksum-1", 88, {}, None, {"score": 88})
-    client = FakeClient()
-
-    result = score_or_reuse_asset(
-        client,
+def seed_analysis(conn, asset_id, face_quality):
+    inputs = dict(
+        dimensions=[800, 600],
+        blur_variance=100,
+        face_count=0,
+        face_quality=face_quality,
+        person_present=False,
+    )
+    upsert_processed_asset(
         conn,
-        {"id": "a1", "checksum": "checksum-1"},
-        str(tmp_path),
-        "http://immich.local",
+        asset_id,
+        f"checksum-{asset_id[-1]}",
+        50,
+        {},
+        None,
+        {"score": 50, "inputs": inputs},
     )
 
-    assert result == ("a1", 88)
-    assert client.metadata_calls == ["a1"]
+
+def test_incomplete_cache_reanalyzes_once(tmp_path, monkeypatch):
+    conn = init_db(":memory:")
+    upsert_processed_asset(conn, "a1", "checksum-1", 88, {}, None, {"score": 88})
+    client = FakeClient()
+    monkeypatch.setattr(
+        "src.semantic_analysis.detect_people_with_yolo", lambda *a, **kw: []
+    )
+    for _ in range(2):
+        result = score_or_reuse_asset(client, conn, {"id": "a1"}, str(tmp_path), "")
+        assert result[1] != 88
+    assert client.preview_calls == ["a1"]
 
 
 def test_generate_album_for_rule_queries_immich_then_selects_top_cached_asset(tmp_path):
     """Album generation should search Immich first and rank cached scores."""
     conn = init_db(str(tmp_path / "test.db"))
-    upsert_processed_asset(conn, "a1", "checksum-1", 40, {}, None, {"score": 40})
-    upsert_processed_asset(conn, "a2", "checksum-2", 90, {}, None, {"score": 90})
+    seed_analysis(conn, "a1", 0)
+    seed_analysis(conn, "a2", 20)
     client = FakeClient()
     album_manager = FakeAlbumManager()
 
@@ -324,6 +338,7 @@ def test_score_or_reuse_asset_recalculates_cached_inputs_with_config(tmp_path):
         "score": 50,
         "inputs": {
             "blur_variance": 250,
+            "person_present": False,
             "dimensions": [800, 800],
             "face_count": 0,
             "face_quality": 0,
@@ -436,3 +451,65 @@ def test_score_or_reuse_asset_stores_content_filter_penalty(tmp_path):
     assert row["score_details"]["inputs"]["content_labels"] == ["screenshot"]
     assert row["score_details"]["inputs"]["content_filter_penalty"] == -40
     assert row["score_details"]["components"]["content_filter_penalty"] == -40
+
+
+def test_warm_metadata_detection_and_forced_scoring(tmp_path, monkeypatch):
+    from src.db import get_album_mapping, upsert_album_mapping
+
+    conn = init_db(":memory:")
+    upsert_album_mapping(conn, "b", "album", "test", ["a1"])
+    client = FakeClient()
+    meta = {"checksum": "same", "exifInfo": {"rating": 1}}
+    client.get_asset_metadata = lambda _: meta
+    monkeypatch.setattr(
+        "src.semantic_analysis.detect_people_with_yolo",
+        lambda *args, **kwargs: [{"label": "person"}],
+    )
+
+    def run(**kwargs):
+        return score_or_reuse_asset(
+            client, conn, {"id": "a1"}, str(tmp_path), "", **kwargs
+        )[1]
+
+    first = run()
+    assert run() == first
+    meta.update(isFavorite=True, isEdited=True, exifInfo={"rating": 5, "iso": 6400})
+    warm = run()
+    assert warm > first
+    row = get_processed_asset(conn, "a1")
+    assert row["rating"] == row["exif"]["rating"] == 5
+    assert row["score_details"]["inputs"]["person_present"]
+    assert row["score_details"]["inputs"]["is_edited"]
+    assert row["score_details"]["inputs"]["iso"] == 6400
+    assert client.preview_calls == ["a1"]
+    assert run(force_rescore=True) == warm
+    assert client.preview_calls == ["a1", "a1"]
+    assert get_album_mapping(conn, "b")["album_id"] == "album"
+    meta.clear()
+    meta["checksum"] = "same"
+    run()
+    assert get_processed_asset(conn, "a1")["rating"] is None
+    client.get_asset_faces = lambda _: [{"x": 10, "y": 20, "width": 50, "height": 50}]
+    run()
+    run()
+    assert len(client.preview_calls) == 3
+
+
+def test_warm_window_change_preserves_person_and_refreshes_labels(
+    tmp_path, monkeypatch
+):
+    conn = init_db(":memory:")
+    client = FakeClient()
+    monkeypatch.setattr(
+        "src.semantic_analysis.detect_people_with_yolo",
+        lambda *args, **kwargs: [{"label": "person"}],
+    )
+    args = (client, conn, {"id": "a1"}, str(tmp_path), "")
+    cold = score_or_reuse_asset(*args)[1]
+    matches = [{"label": "screen", "rank": 1, "penalty": -5}]
+    assert score_or_reuse_asset(*args, content_filter_matches=matches)[1] == cold - 5
+    assert get_processed_asset(conn, "a1")["score_details"]["inputs"][
+        "content_labels"
+    ] == ["screen"]
+    assert score_or_reuse_asset(*args)[1] == cold
+    assert client.preview_calls == ["a1"]

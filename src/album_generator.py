@@ -43,6 +43,15 @@ def sync_album_for_rule(album_manager, rule, asset_ids: list[str], base_url: str
         description="Auto-generated highlights",
         bucket=rule.bucket,
     )
+    if result.get("dry_run"):
+        logger.info(
+            "Simulated album %s: selected=%s additions=%s removals=%s",
+            rule.name,
+            len(asset_ids),
+            result.get("added_asset_count", len(asset_ids)),
+            result.get("removed_asset_count", 0),
+        )
+        return result
     album_id = result.get("id", "unknown")
     logger.info(
         "Album generated: id=%s, name=%s, asset_count=%s, dry_run=%s, url=%s",

@@ -1,86 +1,107 @@
-"""Immich album persistence helpers for creating, updating, and tracking albums."""
+"""Reconcile generated members with Immich, preserving manual additions."""
 
-from typing import List
+import requests
 
 try:
-    from .db import get_album_mapping, upsert_album_mapping
+    from .db import (
+        get_album_mapping,
+        get_pending_additions,
+        record_pending_additions,
+        upsert_album_mapping,
+    )
 except ImportError:
-    from db import get_album_mapping, upsert_album_mapping
+    from db import (
+        get_album_mapping,
+        get_pending_additions,
+        record_pending_additions,
+        upsert_album_mapping,
+    )
 
 
 class AlbumManager:
-    """Coordinate album operations without exposing Immich API details upstream."""
+    """Track only members owned by the generator in each mapped album."""
 
     def __init__(self, immich_client, conn=None):
         self.client = immich_client
         self.conn = conn
 
-    def ensure_album(
-        self,
-        name: str,
-        asset_ids: List[str],
-        description: str = "",
-        bucket: str = "",
-    ):
-        """Create a bucket album once, then update the same Immich album on reruns."""
+    def _members(self, album_id):
+        album = self.client.get_album(album_id)
+        assets = album.get("assets") if isinstance(album, dict) else None
+        if (
+            not isinstance(assets, list)
+            or album.get("id", album_id) != album_id
+            or any(not isinstance(a, dict) or not a.get("id") for a in assets)
+        ):
+            raise requests.RequestException("Cannot verify Immich album membership")
+        return {asset["id"] for asset in assets}
+
+    def ensure_album(self, name, asset_ids, description="", bucket=""):
+        """Read current membership before deciding which writes are necessary."""
+        asset_ids = list(dict.fromkeys(asset_ids))
+        dry_run = self.client.dry_run
         mapping = get_album_mapping(self.conn, bucket) if self.conn and bucket else None
-        if mapping:
-            album_id = mapping["album_id"]
-            existing_asset_ids = set(mapping.get("asset_ids", []))
-            desired_asset_ids = set(asset_ids)
-            new_asset_ids = [
-                asset_id for asset_id in asset_ids if asset_id not in existing_asset_ids
-            ]
-            removed_asset_ids = [
-                asset_id
-                for asset_id in mapping.get("asset_ids", [])
-                if asset_id not in desired_asset_ids
-            ]
-            if not new_asset_ids and not removed_asset_ids:
-                return {
-                    "id": album_id,
-                    "albumName": mapping["album_name"] or name,
-                    "asset_count": len(asset_ids),
-                    "updated": False,
-                }
-
-            remove_result = None
-            if removed_asset_ids:
-                remove_result = self.client.remove_assets_from_album(
-                    album_id, removed_asset_ids
+        if not mapping:
+            if dry_run:
+                return dict(
+                    albumName=name,
+                    asset_count=len(asset_ids),
+                    dry_run=True,
+                    updated=False,
                 )
-
-            add_result = None
-            if new_asset_ids:
-                add_result = self.client.add_assets_to_album(album_id, new_asset_ids)
-
-            result = {
-                "id": album_id,
-                "albumName": mapping["album_name"] or name,
-                "asset_count": len(asset_ids),
-                "added_asset_count": len(new_asset_ids),
-                "removed_asset_count": len(removed_asset_ids),
-                "add_result": add_result,
-                "remove_result": remove_result,
-                "updated": True,
-            }
-            upsert_album_mapping(
-                self.conn,
-                bucket,
-                album_id,
-                name,
-                asset_ids,
-            )
+            result = self.client.create_album(name, asset_ids, description)
+            if self.conn and bucket:
+                album_id = result.get("id")
+                if not album_id:
+                    raise requests.RequestException("Missing created album ID")
+                # Remember the ID even if the subsequent read fails.
+                upsert_album_mapping(
+                    self.conn, bucket, album_id, name, [], pending=asset_ids
+                )
+                if not set(asset_ids) <= self._members(album_id):
+                    raise requests.RequestException("Incomplete Immich album creation")
+                upsert_album_mapping(self.conn, bucket, album_id, name, asset_ids)
             return result
 
-        result = self.client.create_album(name, asset_ids, description)
-        album_id = result.get("id")
-        if self.conn and bucket and album_id:
-            upsert_album_mapping(
-                self.conn,
-                bucket,
-                album_id,
-                result.get("albumName", name),
-                asset_ids,
+        album_id = mapping["album_id"]
+        current = self._members(album_id)
+        pending = get_pending_additions(self.conn, album_id)
+        owned = (set(mapping["asset_ids"]) | pending) & current
+        desired = set(asset_ids)
+        additions = [a for a in asset_ids if a not in current]
+        removals = sorted(owned - desired)
+        result = dict(
+            id=album_id,
+            albumName=name,
+            asset_count=len(asset_ids),
+            added_asset_count=len(additions),
+            removed_asset_count=len(removals),
+            updated=False,
+            dry_run=dry_run,
+        )
+        if dry_run or not desired:
+            return result
+
+        # A timeout may happen after a write. Re-read on retry and skip any
+        # operations already applied, even when the new selection has changed.
+        if additions:
+            record_pending_additions(self.conn, album_id, pending | set(additions))
+            result["add_result"] = self.client.add_assets_to_album(album_id, additions)
+            current = self._members(album_id)
+            if not desired <= current:
+                raise requests.RequestException("Incomplete Immich album addition")
+
+        if removals:
+            result["remove_result"] = self.client.remove_assets_from_album(
+                album_id, removals
             )
+            current = self._members(album_id)
+            if set(removals) & current or not desired <= current:
+                raise requests.RequestException("Incomplete Immich album update")
+
+        owned.update(additions)
+        managed = [a for a in asset_ids if a in owned]
+        if pending or set(managed) != set(mapping["asset_ids"]):
+            upsert_album_mapping(self.conn, bucket, album_id, name, managed)
+        result["updated"] = bool(additions or removals)
         return result

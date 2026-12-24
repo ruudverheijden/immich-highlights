@@ -189,8 +189,19 @@ def analyze_semantic_metadata(
         details["person_count"] = 0
         details["person_present"] = False
 
+    details.update(
+        metadata_facts(asset_meta, content_filter_matches, content_filter_penalty)
+    )
+    return details
+
+
+def metadata_facts(asset_meta, content_filter_matches, content_filter_penalty):
+    """Refresh mutable metadata and window-specific labels without reading pixels."""
+    details = {}
     details["exif"] = get_asset_exif(asset_meta)
-    details["rating"] = normalize_rating(details["exif"].get("rating"))
+    details["rating"] = normalize_rating(
+        details["exif"].get("rating", asset_meta.get("rating"))
+    )
     details["iso"] = get_exif_iso(details["exif"])
     details["exposure_seconds"] = get_exif_exposure_seconds(details["exif"])
     details["has_location"] = has_location(details["exif"])
@@ -204,13 +215,12 @@ def analyze_semantic_metadata(
     return details
 
 
-def cached_content_filter_state(cached: dict) -> tuple[list[str], int]:
-    """Read stored content-filter state from cached score details."""
-    inputs = cached.get("score_details", {}).get("inputs", {})
-    return (
-        inputs.get("content_labels", []),
-        inputs.get("content_filter_penalty", 0),
-    )
+def faces_match(inputs, immich_faces):
+    """Face quality and portrait metrics depend on preview-space boxes."""
+    size = inputs.get("dimensions")
+    if not isinstance(size, (list, tuple)) or len(size) != 2 or not all(size):
+        return False
+    return normalize_immich_faces(immich_faces, size) == inputs.get("faces", [])
 
 
 def content_filter_state(

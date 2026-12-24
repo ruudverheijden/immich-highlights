@@ -20,7 +20,8 @@ try:
     from .selection import select_top_scored_assets
     from .semantic_analysis import (
         analyze_semantic_metadata,
-        cached_content_filter_state,
+        faces_match,
+        metadata_facts,
         collect_content_filter_matches,
         content_filter_state,
         get_asset_exif_for_storage,
@@ -40,7 +41,8 @@ except ImportError:
     from selection import select_top_scored_assets
     from semantic_analysis import (
         analyze_semantic_metadata,
-        cached_content_filter_state,
+        faces_match,
+        metadata_facts,
         collect_content_filter_matches,
         content_filter_state,
         get_asset_exif_for_storage,
@@ -74,38 +76,19 @@ def fetch_immich_duplicate_groups(client, scoring_config):
         return []
 
 
-def recalculate_cached_score(
-    conn,
-    cached: dict,
-    asset_id: str,
-    checksum: str | None,
-    meta: dict,
-    scoring_config=DEFAULT_SCORING_CONFIG,
-):
-    """Recompute a cached asset score from stored inputs when possible."""
+def recalculate_cached_score(conn, cached, asset_id, faces, facts, scoring_config):
+    """Use cached pixel facts only if they still describe the current preview."""
     inputs = get_scoring_inputs(conn, asset_id)
-    if not inputs:
+    if not inputs or "person_present" not in inputs:
+        # Older semantic rows omitted YOLO facts. Recover them from the review cache.
         inputs = cached.get("score_details", {}).get("inputs")
-    if not inputs:
+    if not inputs or "person_present" not in inputs or not faces_match(inputs, faces):
         return None
-
     try:
-        score_details = calculate_score_details(inputs, scoring_config)
+        return calculate_score_details({**inputs, **facts}, scoring_config)
     except KeyError, TypeError, ValueError:
-        logger.debug("Cached scoring inputs for photo %s are incomplete", asset_id)
+        logger.debug("Incomplete analysis for %s, refreshing preview", asset_id)
         return None
-
-    upsert_processed_asset(
-        conn,
-        asset_id,
-        checksum,
-        score_details["score"],
-        cached.get("exif") or get_asset_exif_for_storage(meta),
-        inputs.get("rating", cached.get("rating")),
-        score_details,
-        taken_at=get_asset_taken_at({}, meta),
-    )
-    return score_details
 
 
 def score_or_reuse_asset(
@@ -124,62 +107,34 @@ def score_or_reuse_asset(
         return None
 
     content_filter_matches = content_filter_matches or []
-    content_labels, content_penalty = content_filter_state(
-        content_filter_matches,
-        scoring_config,
-    )
+    _, content_penalty = content_filter_state(content_filter_matches, scoring_config)
     meta = client.get_asset_metadata(asset_id)
     checksum = get_asset_checksum(asset, meta)
-    cached = get_processed_asset(conn, asset_id)
-    cached_state = cached_content_filter_state(cached) if cached else None
-    if (
-        not force_rescore
-        and cached
-        and checksum
-        and cached.get("checksum") == checksum
-        and cached_state == (content_labels, content_penalty)
-    ):
+    immich_faces = client.get_asset_faces(asset_id) or []
+    cached = (
+        get_processed_asset(conn, asset_id) if checksum and not force_rescore else None
+    )
+    if cached and cached.get("checksum") == checksum:
+        facts = metadata_facts(meta, content_filter_matches, content_penalty)
         score_details = recalculate_cached_score(
-            conn,
-            cached,
-            asset_id,
-            checksum,
-            meta,
-            scoring_config,
+            conn, cached, asset_id, immich_faces, facts, scoring_config
         )
         if score_details:
-            logger.debug(
-                "Recalculated cached score for photo %s: score=%s, url=%s",
+            upsert_processed_asset(
+                conn,
                 asset_id,
+                checksum,
                 score_details["score"],
-                immich_asset_url(base_url, asset_id),
+                get_asset_exif_for_storage(meta),
+                facts["rating"],
+                score_details,
+                taken_at=get_asset_taken_at(asset, meta),
             )
             return asset_id, score_details["score"]
-
-        logger.debug(
-            "Reused cached score for photo %s: score=%s, url=%s",
-            asset_id,
-            cached["score"],
-            immich_asset_url(base_url, asset_id),
-        )
-        return asset_id, cached["score"]
-    if force_rescore and cached:
-        logger.info(
-            "Force rescoring photo %s; ignoring cached score and analyzing preview",
-            asset_id,
-        )
-    if not force_rescore and cached and checksum and cached.get("checksum") == checksum:
-        logger.info(
-            "Rescoring photo %s because content filter state changed: old=%s new=%s",
-            asset_id,
-            cached_state,
-            (content_labels, content_penalty),
-        )
 
     tmp_path = os.path.join(temp_dir, asset_id)
     try:
         client.download_asset_preview(asset_id, tmp_path)
-        immich_faces = client.get_asset_faces(asset_id)
         with Image.open(tmp_path) as pil:
             semantic_details = analyze_semantic_metadata(
                 meta,
