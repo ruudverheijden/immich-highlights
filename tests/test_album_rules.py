@@ -206,3 +206,13 @@ penalty = -40
 
     with pytest.raises(ValueError, match=field):
         load_content_filters(str(config_path))
+
+
+def test_duplicate_enabled_buckets_rejected(tmp_path):
+    config = tmp_path / "albums.toml"
+    rule = '[[albums]]\nname="Example"\nbucket="same"\nwindow_days=7\nlimit=1\n'
+    config.write_text(rule * 2)
+    with pytest.raises(ValueError, match="same"):
+        load_album_rules(config)
+    config.write_text(rule * 2 + "enabled=false\n")
+    assert len(load_album_rules(config)) == 1

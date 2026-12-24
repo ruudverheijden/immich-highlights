@@ -78,6 +78,35 @@ CREATE TABLE IF NOT EXISTS asset_filter_results (
 CREATE INDEX IF NOT EXISTS idx_asset_filter_results_album_included
 ON asset_filter_results(album_bucket, included);
 
+CREATE TABLE IF NOT EXISTS album_semantic_analysis (
+    asset_id TEXT NOT NULL,
+    album_bucket TEXT NOT NULL,
+    content_labels_json TEXT NOT NULL,
+    content_filter_matches_json TEXT NOT NULL,
+    content_filter_penalty INTEGER NOT NULL,
+    PRIMARY KEY (album_bucket, asset_id),
+    FOREIGN KEY(asset_id) REFERENCES assets(asset_id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS selection_swaps (
+    album_bucket TEXT NOT NULL,
+    incoming_id TEXT NOT NULL,
+    outgoing_id TEXT NOT NULL,
+    PRIMARY KEY (album_bucket, incoming_id),
+    UNIQUE (album_bucket, outgoing_id),
+    FOREIGN KEY(incoming_id) REFERENCES assets(asset_id) ON DELETE CASCADE,
+    FOREIGN KEY(outgoing_id) REFERENCES assets(asset_id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS event_memberships (
+    album_bucket TEXT NOT NULL,
+    asset_id TEXT NOT NULL,
+    event_number INTEGER,
+    selected INTEGER NOT NULL CHECK (selected IN (0,1)),
+    PRIMARY KEY (album_bucket, asset_id),
+    FOREIGN KEY(asset_id) REFERENCES assets(asset_id) ON DELETE CASCADE
+);
+
 CREATE TABLE IF NOT EXISTS asset_scores (
     -- Explainable score output for a specific scoring context.
     asset_id TEXT,
@@ -137,6 +166,11 @@ CREATE TABLE IF NOT EXISTS album_mappings (
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_album_mappings_bucket
 ON album_mappings(bucket);
+
+CREATE TABLE IF NOT EXISTS pending_album_additions (
+    album_id TEXT PRIMARY KEY REFERENCES album_mappings(album_id) ON DELETE CASCADE,
+    asset_ids_json TEXT NOT NULL
+);
 
 CREATE TABLE IF NOT EXISTS sync_log (
     -- Reserved for tracking scheduled runs and API write outcomes.
@@ -206,6 +240,8 @@ def upsert_technical_analysis(conn, asset_id, checksum, inputs):
     dimensions = inputs.get("dimensions") or [None, None]
     details = {
         "dimensions": dimensions,
+        "gray_entropy": inputs.get("gray_entropy"),
+        "edge_density": inputs.get("edge_density"),
         "subject_sharpness": inputs.get("subject_sharpness"),
         "background_sharpness": inputs.get("background_sharpness"),
         "subject_background_blur_ratio": inputs.get("subject_background_blur_ratio"),
@@ -245,6 +281,15 @@ def upsert_semantic_analysis(conn, asset_id, checksum, inputs):
         "faces": inputs.get("faces", []),
         "content_filter_penalty": inputs.get("content_filter_penalty", 0),
     }
+    for key in (
+        "person_present",
+        "person_count",
+        "person_detections",
+        "yolo_labels",
+        "yolo_detections",
+    ):
+        if key in inputs:
+            details[key] = inputs[key]
     cur = conn.cursor()
     cur.execute(
         "INSERT INTO semantic_analysis "
@@ -549,6 +594,8 @@ def upsert_processed_asset(
     rating,
     score_details,
     taken_at=None,
+    *,
+    album_bucket=None,
 ):
     """Store the latest score for an asset, replacing stale scan results."""
     cur = conn.cursor()
@@ -580,7 +627,21 @@ def upsert_processed_asset(
     )
     upsert_technical_analysis(conn, asset_id, checksum, inputs)
     upsert_semantic_analysis(conn, asset_id, checksum, inputs)
-    upsert_asset_score(conn, asset_id, score_details or {})
+    if album_bucket is not None:
+        conn.execute(
+            "INSERT OR REPLACE INTO album_semantic_analysis "
+            "(asset_id, album_bucket, content_labels_json, "
+            "content_filter_matches_json, "
+            "content_filter_penalty) VALUES (?, ?, ?, ?, ?)",
+            (
+                asset_id,
+                album_bucket,
+                json.dumps(inputs.get("content_labels", [])),
+                json.dumps(inputs.get("content_filter_matches", [])),
+                inputs.get("content_filter_penalty", 0),
+            ),
+        )
+    upsert_asset_score(conn, asset_id, score_details or {}, album_bucket or "global")
     conn.commit()
 
 
@@ -625,7 +686,25 @@ def get_album_mapping(conn, bucket):
     }
 
 
-def upsert_album_mapping(conn, bucket, album_id, album_name, asset_ids):
+def get_pending_additions(conn, album_id):
+    """IDs missing from the server immediately before an attempted addition."""
+    row = conn.execute(
+        "SELECT asset_ids_json FROM pending_album_additions WHERE album_id = ?",
+        (album_id,),
+    ).fetchone()
+    return set(json.loads(row[0])) if row else set()
+
+
+def record_pending_additions(conn, album_id, ids):
+    """Persist intent before network I/O so a lost response can be reconciled."""
+    conn.execute(
+        "INSERT OR REPLACE INTO pending_album_additions VALUES (?, ?)",
+        (album_id, json.dumps(sorted(ids))),
+    )
+    conn.commit()
+
+
+def upsert_album_mapping(conn, bucket, album_id, album_name, asset_ids, *, pending=()):
     """Remember which Immich album belongs to a generated scorer bucket."""
     cur = conn.cursor()
     cur.execute(
@@ -639,4 +718,39 @@ def upsert_album_mapping(conn, bucket, album_id, album_name, asset_ids):
         "generated_at=CURRENT_TIMESTAMP",
         (album_id, album_name, json.dumps(asset_ids or []), bucket),
     )
-    conn.commit()
+    if pending:
+        record_pending_additions(conn, album_id, pending)
+    else:
+        conn.execute(
+            "DELETE FROM pending_album_additions WHERE album_id = ?", (album_id,)
+        )
+        conn.commit()
+
+
+def clear_rule_candidates(conn, bucket):
+    """Replace the current candidate set without touching shared facts or mappings."""
+    for table in (
+        "selection_swaps",
+        "event_memberships",
+        "asset_filter_results",
+        "album_semantic_analysis",
+        "asset_scores",
+    ):
+        conn.execute(f"DELETE FROM {table} WHERE album_bucket = ?", (bucket,))
+
+
+def store_event_memberships(conn, bucket, groups, selected, swaps=None):
+    """Save the current local selection even when sync is simulated."""
+    chosen = set(selected)
+    with conn:
+        conn.executemany(
+            "INSERT INTO event_memberships "
+            "(album_bucket, asset_id, event_number, selected) VALUES (?, ?, ?, ?)",
+            ((bucket, key, number, key in chosen) for key, number in groups.items()),
+        )
+        if swaps:
+            conn.executemany(
+                "INSERT INTO selection_swaps "
+                "(album_bucket, incoming_id, outgoing_id) VALUES (?, ?, ?)",
+                ((bucket, new, old) for new, old in swaps.items()),
+            )

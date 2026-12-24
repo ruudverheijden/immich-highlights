@@ -4,6 +4,7 @@ from src.scoring_engine import (
     DEFAULT_SCORING_CONFIG,
     ScoringConfig,
     score_blur,
+    score_texture,
     score_dimensions,
     score_face_quality,
     score_faces,
@@ -26,9 +27,9 @@ from src.scoring_engine import (
 def test_individual_scoring_rules_are_explainable():
     """Small scoring helpers make each heuristic easy to inspect."""
     assert score_blur(10) == -20
-    assert score_blur(250) == 10
+    assert score_blur(250, person_present=True) == 10
     assert score_dimensions(320, 240) == -15
-    assert score_dimensions(4000, 3000) == 5
+    assert score_dimensions(4000, 3000, person_present=True) == 5
     assert score_rating(5) == 30
     assert score_rating(1) == -30
 
@@ -69,8 +70,8 @@ def test_contrast_helpers_and_clamp_score():
     assert score_brightness(20) == -10
     assert score_brightness(240) == -10
     assert score_brightness(120) == 0
-    assert score_portrait_quality(10) == 10
-    assert score_portrait_quality(30) == 15
+    assert score_portrait_quality(10, person_present=True) == 10
+    assert score_portrait_quality(30, person_present=True) == 15
     assert score_content_filters(-40) == -40
     assert (
         score_content_filters(-80, ScoringConfig(content_filter_min_penalty=-30)) == -30
@@ -225,3 +226,35 @@ def test_calculate_score_details_keeps_inputs_and_components():
     assert "exif" not in score_details["inputs"]
     assert score_details["inputs"]["iso"] == 6400
     assert score_details["inputs"]["content_labels"] == ["screenshot"]
+
+
+def test_packaged_scoring_defaults_match_python():
+    assert load_scoring_config("scoring.toml.example") == ScoringConfig()
+
+
+def test_technical_bonuses_require_person_and_respect_custom_weights():
+    config = ScoringConfig(
+        blur_high_bonus=7, large_image_bonus=2, max_portrait_quality_bonus=9
+    )
+    assert score_blur(250, config) == 0
+    assert score_dimensions(4000, 3000, config) == 0
+    assert score_portrait_quality(10, config) == 4
+    assert score_blur(250, config, person_present=True) == 7
+    assert score_dimensions(4000, 3000, config, person_present=True) == 2
+    assert score_portrait_quality(10, config, person_present=True) == 9
+    assert score_blur(1, config, person_present=True) == -20
+
+
+def test_texture_components_are_optional_and_skip_portraits():
+    facts = dict(gray_entropy=3, edge_density=0.3)
+    assert score_texture(facts) == {"low_entropy": -8, "high_edge_density": -5}
+    assert (
+        score_texture(facts, ScoringConfig(low_entropy_penalty=0))["low_entropy"] == 0
+    )
+    for inputs in (
+        {},
+        dict(gray_entropy=6, edge_density=0.2),
+        dict(facts, face_count=1),
+        dict(facts, person_present=True),
+    ):
+        assert not any(score_texture(inputs).values())

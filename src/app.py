@@ -12,6 +12,8 @@ except ImportError:
 
 
 logging.basicConfig(level=LOG_LEVEL)
+# Transport debug logs include private hosts and asset paths.
+logging.getLogger("urllib3").setLevel(logging.ERROR)
 logger = logging.getLogger("scorer")
 
 
@@ -37,6 +39,11 @@ def run_once(force_rescore: bool = False):
     return run_pipeline(PipelineOptions(force_rescore=force_rescore))
 
 
+def main(argv=None) -> int:
+    """A completed pass may have no albums. None indicates a request failure."""
+    args = parse_args(argv)
+    return 1 if run_once(force_rescore=args.force_rescore) is None else 0
+
+
 if __name__ == "__main__":
-    args = parse_args()
-    run_once(force_rescore=args.force_rescore)
+    raise SystemExit(main())

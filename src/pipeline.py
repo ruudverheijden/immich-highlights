@@ -6,7 +6,9 @@ from dataclasses import dataclass
 import requests
 
 try:
-    from .album_generator import generate_albums
+    from .album_generator import sync_album_for_rule
+    from .curation import curate_assets_for_rule
+    from .asset_processing import AnalysisSession
     from .album_manager import AlbumManager
     from .album_rules import load_album_config
     from .config import (
@@ -22,9 +24,11 @@ try:
     )
     from .db import init_db
     from .immich_client import ImmichClient
-    from .scoring_engine import load_scoring_config
+    from .scoring_engine import DEFAULT_SCORING_CONFIG, load_scoring_config
 except ImportError:
-    from album_generator import generate_albums
+    from album_generator import sync_album_for_rule
+    from curation import curate_assets_for_rule
+    from asset_processing import AnalysisSession
     from album_manager import AlbumManager
     from album_rules import load_album_config
     from config import (
@@ -40,7 +44,7 @@ except ImportError:
     )
     from db import init_db
     from immich_client import ImmichClient
-    from scoring_engine import load_scoring_config
+    from scoring_engine import DEFAULT_SCORING_CONFIG, load_scoring_config
 
 
 logger = logging.getLogger("pipeline")
@@ -73,6 +77,8 @@ class PipelineContext:
 
 def create_pipeline_context() -> PipelineContext:
     """Create shared API/database clients for one pipeline run."""
+    if not IMMICH_API_URL or not IMMICH_API_KEY:
+        raise ValueError("IMMICH_API_URL and IMMICH_API_KEY are required")
     conn = init_db(SCORER_DB_PATH)
     client = ImmichClient(
         IMMICH_API_URL,
@@ -95,22 +101,12 @@ def verify_permissions(client) -> None:
         critical = ["asset.read", "asset.statistics"]
         # Keep startup logs compact by aggregating only probes that did not
         # return a successful HTTP status.
-        failed_permissions = {
-            permission: detail
-            for permission, (ok, detail) in perms.items()
-            if ok is False
-        }
-        if failed_permissions:
-            message = ", ".join(
-                f"{permission} -> {detail}"
-                for permission, detail in failed_permissions.items()
-            )
-            if any(permission in critical for permission in failed_permissions):
-                logger.warning("Permission checks failed: %s", message)
-            else:
-                logger.info("Permission checks failed: %s", message)
+        failed = [permission for permission, (ok, _) in perms.items() if ok is False]
+        if failed:
+            log = logger.warning if any(p in critical for p in failed) else logger.info
+            log("Permission checks failed: %s", ", ".join(failed))
     except Exception as e:
-        logger.warning("Permission verification failed: %s", e)
+        logger.warning("Permission verification failed: %s", type(e).__name__)
 
 
 def load_pipeline_config() -> PipelineConfig:
@@ -122,11 +118,7 @@ def load_pipeline_config() -> PipelineConfig:
     )
     scoring_config = load_scoring_config(SCORING_CONFIG_PATH)
     logger.info(
-        "Loaded config: album_config=%s, content_filter_config=%s, scoring_config=%s, "
-        "albums=%s, content_filters=%s",
-        ALBUM_CONFIG_PATH,
-        CONTENT_FILTER_CONFIG_PATH,
-        SCORING_CONFIG_PATH,
+        "Loaded config: albums=%s, content_filters=%s",
         len(rules),
         len(content_filters),
     )
@@ -139,6 +131,66 @@ def load_pipeline_config() -> PipelineConfig:
         content_filters=content_filters,
         scoring_config=scoring_config,
     )
+
+
+def generate_album_for_rule(
+    client,
+    conn,
+    album_manager,
+    rule,
+    temp_dir,
+    base_url,
+    content_filters=None,
+    scoring_config=DEFAULT_SCORING_CONFIG,
+    force_rescore=False,
+    session=None,
+):
+    """Complete one rule before the next, keeping writes outside analysis."""
+    selected = curate_assets_for_rule(
+        client,
+        conn,
+        rule,
+        temp_dir,
+        base_url,
+        content_filters=content_filters,
+        scoring_config=scoring_config,
+        force_rescore=force_rescore,
+        session=session,
+    )
+    return sync_album_for_rule(album_manager, rule, selected, base_url)
+
+
+def generate_albums(
+    client,
+    conn,
+    album_manager,
+    rules,
+    temp_dir,
+    base_url,
+    content_filters=None,
+    scoring_config=DEFAULT_SCORING_CONFIG,
+    force_rescore=False,
+):
+    """Share only read-side analysis across rules in this pass."""
+    session = AnalysisSession(client)
+    results = []
+    for index, rule in enumerate(rules, 1):
+        logger.info("Processing album %s of %s", index, len(rules))
+        result = generate_album_for_rule(
+            client,
+            conn,
+            album_manager,
+            rule,
+            temp_dir,
+            base_url,
+            content_filters=content_filters,
+            scoring_config=scoring_config,
+            force_rescore=force_rescore,
+            session=session,
+        )
+        if result:
+            results.append(result)
+    return results
 
 
 def run_album_generation_stage(
@@ -164,9 +216,7 @@ def run_pipeline(options: PipelineOptions | None = None):
     """Run one end-to-end photo curation pipeline pass."""
     options = options or PipelineOptions()
     logger.info(
-        "Starting pipeline run: immich_url=%s, dry_run=%s, max_assets=%s, "
-        "force_rescore=%s",
-        IMMICH_API_URL,
+        "Starting pipeline run: dry_run=%s, max_assets=%s, " "force_rescore=%s",
         SCORER_DRY_RUN,
         SCORER_MAX_ASSETS,
         options.force_rescore,
@@ -176,10 +226,6 @@ def run_pipeline(options: PipelineOptions | None = None):
     config = load_pipeline_config()
     try:
         return run_album_generation_stage(context, config, options)
-    except requests.RequestException as e:
-        logger.error(
-            "Unable to generate highlight albums from %s: %s",
-            IMMICH_API_URL,
-            e,
-        )
+    except (requests.RequestException, PermissionError) as e:
+        logger.error("Unable to generate highlight albums: %s", type(e).__name__)
         return None

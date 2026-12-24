@@ -1,7 +1,9 @@
 """Semantic/user metadata analysis, face facts, and content-filter matching."""
 
 from datetime import timedelta
+from functools import lru_cache
 import logging
+from pathlib import Path
 
 from PIL import Image
 
@@ -39,24 +41,31 @@ CONTENT_FILTER_MAX_CONTEXT_DAYS = 365
 logger = logging.getLogger("semantic_analysis")
 
 
-def _load_yolo_model():
-    """Load the YOLO model once and reuse it across images for efficiency."""
-    try:
-        from ultralytics import YOLO
-    except ImportError:
-        return None
+@lru_cache(maxsize=1)
+def _build_detector():
+    """Only successful constructions are cached in this single-process worker."""
+    from ultralytics import YOLO
 
+    weights = Path(__file__).resolve().parents[1] / "yolov8n.pt"
+    if not weights.is_file():
+        raise FileNotFoundError(weights)
+    return YOLO(str(weights))
+
+
+def _load_yolo_model():
     try:
-        return YOLO("yolov8n.pt")
+        return _build_detector()
     except Exception as exc:
-        logger.warning("Unable to load YOLO model: %s", exc)
+        logger.warning("Unable to load YOLO model: %s", type(exc).__name__)
         return None
 
 
 def detect_people_with_yolo(
     pil_image,
     max_size: int = 640,
-    confidence_threshold: float = 0.3,
+    confidence_threshold: float = 0.5,
+    *,
+    strict: bool = False,
 ) -> list[dict]:
     """Use a lightweight YOLO model to detect people on CPU-only systems."""
     if pil_image is None:
@@ -65,6 +74,8 @@ def detect_people_with_yolo(
     try:
         import numpy as np
     except ImportError:
+        if strict:
+            raise
         return []
 
     try:
@@ -84,6 +95,8 @@ def detect_people_with_yolo(
 
         model = _load_yolo_model()
         if model is None:
+            if strict:
+                raise RuntimeError("YOLO model unavailable during evaluation")
             logger.warning("YOLO detector is unavailable; no labels will be produced")
             return []
 
@@ -94,6 +107,7 @@ def detect_people_with_yolo(
             conf=confidence_threshold,
             device="cpu",
             max_det=50,
+            verbose=False,
         )
         detections = []
         for result in results:
@@ -119,7 +133,9 @@ def detect_people_with_yolo(
             logger.debug("YOLO produced no detections for this image")
         return detections
     except Exception as exc:
-        logger.warning("YOLO detection failed: %s", exc)
+        if strict:
+            raise
+        logger.warning("YOLO detection failed: %s", type(exc).__name__)
         return []
 
 
@@ -139,7 +155,7 @@ def analyze_semantic_metadata(
     content_filter_matches: list[dict] | None = None,
     content_filter_penalty: int = 0,
     person_detector=None,
-    confidence_threshold: float = 0.3,
+    confidence_threshold: float = 0.5,
 ) -> dict:
     """Collect semantic/user facts from Immich metadata and face boxes."""
     details = {}
@@ -185,8 +201,19 @@ def analyze_semantic_metadata(
         details["person_count"] = 0
         details["person_present"] = False
 
+    details.update(
+        metadata_facts(asset_meta, content_filter_matches, content_filter_penalty)
+    )
+    return details
+
+
+def metadata_facts(asset_meta, content_filter_matches, content_filter_penalty):
+    """Refresh mutable metadata and window-specific labels without reading pixels."""
+    details = {}
     details["exif"] = get_asset_exif(asset_meta)
-    details["rating"] = normalize_rating(details["exif"].get("rating"))
+    details["rating"] = normalize_rating(
+        details["exif"].get("rating", asset_meta.get("rating"))
+    )
     details["iso"] = get_exif_iso(details["exif"])
     details["exposure_seconds"] = get_exif_exposure_seconds(details["exif"])
     details["has_location"] = has_location(details["exif"])
@@ -200,13 +227,12 @@ def analyze_semantic_metadata(
     return details
 
 
-def cached_content_filter_state(cached: dict) -> tuple[list[str], int]:
-    """Read stored content-filter state from cached score details."""
-    inputs = cached.get("score_details", {}).get("inputs", {})
-    return (
-        inputs.get("content_labels", []),
-        inputs.get("content_filter_penalty", 0),
-    )
+def faces_match(inputs, immich_faces):
+    """Face quality and portrait metrics depend on preview-space boxes."""
+    size = inputs.get("dimensions")
+    if not isinstance(size, (list, tuple)) or len(size) != 2 or not all(size):
+        return False
+    return normalize_immich_faces(immich_faces, size) == inputs.get("faces", [])
 
 
 def content_filter_state(
@@ -256,16 +282,6 @@ def content_filter_context_window(client, rule, content_filter, log=logger):
             taken_after=taken_after.isoformat(),
             taken_before=taken_before.isoformat(),
         )
-        log.debug(
-            "Content filter '%s' context window for album '%s': "
-            "takenAfter=%s, takenBefore=%s, pool=%s, required=%s",
-            content_filter.label,
-            rule.name,
-            taken_after.isoformat(),
-            taken_before.isoformat(),
-            count,
-            content_filter.min_search_pool,
-        )
         last_window = (taken_after, taken_before)
         last_count = count
         if count >= content_filter.min_search_pool:
@@ -290,26 +306,7 @@ def collect_content_filter_matches(
             log,
         )
         if pool_count < content_filter.min_search_pool:
-            log.info(
-                "Skipping content filter '%s' for album '%s': "
-                "largest context pool has %s assets, required=%s",
-                content_filter.label,
-                rule.name,
-                pool_count,
-                content_filter.min_search_pool,
-            )
             continue
-
-        log.info(
-            "Running content filter '%s' with smart search query=%r for album '%s' "
-            "against context pool of %s assets",
-            content_filter.label,
-            content_filter.query,
-            rule.name,
-            pool_count,
-        )
-        filter_match_count = 0
-        filter_overlap_count = 0
         for rank, asset in enumerate(
             client.iter_smart_search_assets(
                 query=content_filter.query,
@@ -323,17 +320,8 @@ def collect_content_filter_matches(
             asset_id = get_asset_id(asset)
             if not asset_id:
                 continue
-            filter_match_count += 1
             if asset_id not in candidate_asset_ids:
                 continue
-            filter_overlap_count += 1
-            log.debug(
-                "Content filter '%s' rank=%s matched asset %s for album '%s'",
-                content_filter.label,
-                rank,
-                asset_id,
-                rule.name,
-            )
             matches_by_asset_id.setdefault(asset_id, []).append(
                 {
                     "label": content_filter.label,
@@ -342,17 +330,5 @@ def collect_content_filter_matches(
                     "rank": rank,
                 }
             )
-        log.info(
-            "Content filter '%s' returned %s ranked assets and matched %s "
-            "album candidates for album '%s'",
-            content_filter.label,
-            filter_match_count,
-            filter_overlap_count,
-            rule.name,
-        )
-    log.info(
-        "Content filters matched %s unique assets for album '%s'",
-        len(matches_by_asset_id),
-        rule.name,
-    )
+    log.info("Content filters matched %s unique assets", len(matches_by_asset_id))
     return matches_by_asset_id

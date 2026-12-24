@@ -1,12 +1,12 @@
-version: '3.8'
 services:
   photo-scorer:
     build: .
     environment:
-      IMMICH_API_URL: http://192.168.1.100:2283
-      IMMICH_API_KEY: ${IMMICH_API_KEY}
-      SCORER_DRY_RUN: ${SCORER_DRY_RUN:-true}
-      SCORER_SCAN_INTERVAL_HOURS: 24
+      IMMICH_API_URL: ${IMMICH_API_URL:?Set IMMICH_API_URL without /api}
+      IMMICH_API_KEY: ${IMMICH_API_KEY:?Set IMMICH_API_KEY}
+      SCORER_DRY_RUN: ${SCORER_DRY_RUN-true}
+      SCORER_LOG_LEVEL: ${SCORER_LOG_LEVEL:-INFO}
+      SCORER_MAX_ASSETS: ${SCORER_MAX_ASSETS:-100}
       SCORER_DB_PATH: /app/db/scorer.db
       SCORER_ALBUM_CONFIG_PATH: /app/albums.toml
       SCORER_CONTENT_FILTER_CONFIG_PATH: /app/content_filters.toml
@@ -14,8 +14,6 @@ services:
       TZ: UTC
     volumes:
       - ./db:/app/db
-      - ./log:/app/log
-      - /tmp/scorer:/tmp/scorer
       # Optional: copy albums.toml.example to albums.toml and uncomment this
       # line to customize generated albums without rebuilding the image.
       # - ./albums.toml:/app/albums.toml:ro
@@ -25,4 +23,4 @@ services:
       # Optional: copy scoring.toml.example to scoring.toml and uncomment this
       # line to tune scoring weights without rebuilding the image.
       # - ./scoring.toml:/app/scoring.toml:ro
-    restart: unless-stopped
+    restart: "no"

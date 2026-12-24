@@ -26,3 +26,12 @@ def test_parse_args_rejects_abbreviated_parameters():
         parse_args(["--force"])
 
     assert exc.value.code == 2
+
+
+def test_main_reports_failure_but_accepts_empty_success(monkeypatch):
+    from src import app
+
+    monkeypatch.setattr(app, "run_once", lambda force_rescore: None)
+    assert app.main([]) == 1
+    monkeypatch.setattr(app, "run_once", lambda force_rescore: [])
+    assert app.main([]) == 0

@@ -10,6 +10,10 @@ URL, an API key, and a small persistent database folder.
 
 ## Quick Start With Docker
 
+> **Upgrading from an older version** — Back up the database before the
+> first run. If a previous simulation changed the local membership records,
+> follow the [recovery guide](docs/OPERATIONS.md) before enabling writes.
+
 1. Copy the example environment file:
 
 ```bash
@@ -27,32 +31,27 @@ SCORER_DRY_RUN=true
 Use the same Immich base URL you open in your browser. Do not add `/api`; the
 service adds that internally.
 
-3. Start the container:
+3. Build the CPU image and run one simulation. This command keeps the test
+database inside the disposable container. It reads your Immich library and
+prints results to the terminal.
 
 ```bash
-docker compose up --build -d
+docker compose build photo-scorer
+docker compose run --rm -e SCORER_DRY_RUN=true -e SCORER_DB_PATH=/tmp/trial.db photo-scorer
 ```
 
-4. Check the logs:
+4. Review the selected photos and confirm the server URL. When ready to
+create or update albums, set `SCORER_DRY_RUN=false` in `.env` and run once
+with the persistent database.
 
 ```bash
-docker compose logs -f photo-scorer
+docker compose run --rm photo-scorer
 ```
 
-Keep `SCORER_DRY_RUN=true` for the first run. The service will score photos and
-log what it would do, but it will not create or update albums in Immich.
-
-5. When the logs look good, set this in `.env`:
-
-```env
-SCORER_DRY_RUN=false
-```
-
-Then restart:
-
-```bash
-docker compose up -d
-```
+5. For regular updates, schedule that last command from the project directory
+with your NAS task scheduler or cron. Prevent overlapping runs. A completed
+pass exits with 0, including an empty selection. Failed generation returns
+a nonzero status. See [scheduling and upgrades](docs/OPERATIONS.md).
 
 ## What It Creates
 
@@ -67,7 +66,19 @@ non-timeline and deleted assets, scores the candidates, stores score details in
 SQLite, and syncs each generated album to the current top results.
 
 The generated album mapping is stored locally, so reruns update the same Immich
-albums instead of creating new albums every time.
+albums instead of creating new albums every time. The service reads each
+mapped album before updating it. It adds missing selections, verifies the
+result, then removes obsolete generated members. Other members stay in place,
+even if temporarily selected. An empty selection leaves the album untouched.
+Removing a photo from a generated album does not delete it from your library.
+
+Dry-runs report planned changes and refresh the local analysis cache. They
+leave album membership and mapping records unchanged. Use the existing
+database for a realistic preview of updates to mapped albums.
+
+```bash
+docker compose run --rm -e SCORER_DRY_RUN=true photo-scorer
+```
 
 ## API Key Permissions
 
@@ -126,19 +137,17 @@ Most users only need `.env`.
   Default: `INFO`.
 
 - `SCORER_MAX_ASSETS`
-  Maximum number of candidate assets to process per generated album rule. This
-  protects large libraries from long scans and makes test runs predictable. Must
-  be a positive integer up to `1000`. Default: `100`.
+  Default candidate limit for rules that omit `max_candidates`. The bundled
+  rules explicitly set 100. Override those values in your mounted albums.toml.
+  The environment default must be between 1 and 1000.
 
 ## Persistent Data
 
-Docker Compose mounts these folders by default:
+Compose persists SQLite state. Logs go to the console and previews stay in the container.
 
 ```yaml
 volumes:
   - ./db:/app/db
-  - ./log:/app/log
-  - /tmp/scorer:/tmp/scorer
 ```
 
 The important one is `./db`. It contains the SQLite database with processed
@@ -153,16 +162,15 @@ still asks Immich for the current album candidates and fetches metadata for each
 candidate, because it needs to know which photos are in the configured time
 windows and whether their checksums changed.
 
-Unchanged photos are not downloaded and analyzed again. If a candidate asset has
-the same checksum and the same content-filter state as the previous run, the
-service reuses the normalized scoring inputs stored in SQLite. It can then
-recalculate the final score cheaply, for example after changing `scoring.toml`,
-without recomputing blur, brightness, contrast, face quality, or portrait
-quality from the image preview.
+Each candidate also gets a face lookup. When the checksum and normalized
+face boxes match, the service reuses preview analysis, including person
+detections. It refreshes ratings, favorites, edits, exposure, location and
+content matches and applies current scoring weights. These changes do not
+require downloading a new preview.
 
-An image preview is downloaded and analyzed again only when the asset is new,
-the checksum changed, the content-filter labels changed, or the old database row
-does not contain enough scoring inputs to recalculate from cache.
+A missing checksum, changed face data or incomplete cached inputs can cause
+a new download. After replacing detector weights, force a rescan to refresh
+detections. A change to the edited flag alone updates the scoring bonus.
 
 To force a full rescan of the current candidates, run the scorer with
 `--force-rescore`. This ignores cached asset scores and re-downloads/re-analyzes
@@ -170,7 +178,8 @@ the previews for photos that are currently in the configured album windows. It
 keeps the local generated album mappings, so existing Immich highlight albums
 are updated instead of forgotten.
 
-With Docker Compose:
+With Docker Compose, check your write mode and database first. For a simulation
+use the disposable database override from the quick start.
 
 ```bash
 docker compose run --rm photo-scorer python app.py --force-rescore
@@ -181,6 +190,9 @@ For local development:
 ```bash
 python src/app.py --force-rescore
 ```
+
+A forced pass downloads and measures each distinct candidate once, even
+when several albums include it. Each rule still calculates its own score.
 
 ## Advanced Configuration Files
 
@@ -227,15 +239,9 @@ You can override the paths with environment variables:
 
 Other advanced environment variables:
 
-- `SCORER_SCAN_INTERVAL_HOURS`
-  Intended interval for scheduled/background runs. The current command runs one
-  scoring pass when the container starts, but this value is kept for future
-  scheduling/background wiring. Must be a positive integer. Default: `24`.
-
 - `SCORER_TEMP_DIR`
   Directory for temporary preview images downloaded from Immich while scoring.
-  Files are removed after each asset is processed. Docker Compose mounts
-  `/tmp/scorer` by default. Must not be empty. Default: `/tmp/scorer`.
+  Files are removed after each asset is processed. Compose uses container-local storage. Must not be empty. Default: `/tmp/scorer`.
 
 - `SCORER_BUCKET`
   Legacy label from the original single-album flow. The current generated album
@@ -351,6 +357,22 @@ and tune from there.
 
 ## Scoring Config
 
+Whole-photo sharpness is measured on a grayscale copy up to 640 pixels on
+the longest side. The first run after upgrading reanalyzes older cached
+candidates once to collect the new measurements. Allow time for downloads.
+Album IDs are preserved. Later weight changes reuse the refreshed cache.
+
+Two optional penalties reduce the ranking of images with very few effective
+gray levels or unusually dense edges. Both skip photos with a detected
+person or face. If minimalist photos or detailed landscapes rank too low,
+set `low_entropy_penalty` or `high_edge_density_penalty` to 0 under
+`[technical_quality]`. See [the comparison](docs/SCORING.md).
+
+Local defaults now match the Docker example for duplicate detection. Without
+an override, pHash distance changes from 6 to 10, burst duration from 2 to 5
+seconds and burst distance from 10 to 14. Set the previous values explicitly
+to keep the earlier local behavior. Docker defaults are unchanged.
+
 Scoring weights and thresholds are configured in `scoring.toml`. Start with
 `scoring.toml.example`, run the service, inspect the review export, and adjust
 values until the ranking matches your own taste.
@@ -359,7 +381,7 @@ The scoring config is intentionally not stored in the database. Cached photos
 store normalized scoring inputs, so rerunning the service can recalculate scores
 with the latest config without downloading every unchanged image again.
 
-The file has four sections:
+The file has five sections.
 
 - `[weights]`: general bonuses such as favorites, ratings, faces, location, and
   portrait-like photos
@@ -371,6 +393,7 @@ The file has four sections:
   close two photos must be before one is held back from the album. Timestamp-based
   duplicate detection is also configured here, but timestamp proximity is only
   used together with pHash similarity to avoid false positives.
+- `[selection]` controls optional event diversity after duplicate removal.
 
 Example:
 
@@ -414,6 +437,51 @@ Run it locally:
 python src/export_review.py
 ```
 
+For a specific rule, run `python src/export_review.py --bucket last-week`.
+Use the bucket from your album configuration. This ranks scored candidates
+before applying `--limit` and shows that rule's labels and penalties. The
+default report shows the latest score per photo with per-album status rows.
+Run curation once after upgrading to populate the new tables. Dry-run works
+for scores and leaves confirmed membership unchanged.
+
+### Optional event diversity
+
+By default, the highest scoring photos after duplicate removal fill the album.
+To give more events a place, edit the existing section in your mounted
+`scoring.toml`, or add it if missing.
+
+```toml
+[selection]
+event_diversity_enabled = true
+event_min_score = 50
+event_max_score_drop = 5
+```
+
+Try a dry-run first. A new event can replace an extra photo from a repeated
+event. Its photo must score at least 50 and be within five points of the
+photo it replaces. The best photo of each represented event stays. Photos
+without a usable time keep their original selection status. Set the drop to
+zero for ties only. Set the switch to false to restore score-only selection
+on the next pass. Both numeric settings accept integers from 0 to 100.
+
+When replacements occur, the bucket report marks the affected photos.
+The Event diversity card shows the original event count, the largest
+original group in the selection and how many score points the swaps cost.
+Compare these with the Event coverage card. A live run can change membership.
+
+### Event coverage
+
+After a normal run or dry-run, open the report for one bucket. The Event
+coverage card compares estimated events among scored candidates with events
+represented by local picks. It also shows the largest number of picks from
+one event. A photo without a usable capture time is counted separately.
+Local picks show the selection before sync. Album membership shows the last
+confirmed state. The summary covers the whole bucket even with `--limit`.
+
+Event numbers are temporary within each album. A gap over 90 minutes or a
+span over six hours starts a new event. Event estimates affect selection only when diversity
+is enabled. Individual scores stay unchanged. Candidate limits can hide parts of a time window.
+
 Labels you enter in the report are stored only in your browser's local storage.
 The export downloads thumbnails to `review/thumbnails/` using `IMMICH_API_KEY`,
 so the report does not depend on browser authentication or remote thumbnail
@@ -421,13 +489,17 @@ URLs. Use `--no-download-thumbnails` if you prefer direct Immich thumbnail URLs.
 
 ## Local Development
 
+See the [project guide](docs/README.md) for requirements, architecture,
+agent workflows and release checks. After installing the dev dependencies,
+run `./tools/test-local` for isolated checks or `./tools/test-local --golden`
+for the ranking report. [Verification](docs/VERIFICATION.md) records known failures.
+
 Docker is the recommended way to run the service as an end user. For local
 development, use `uv` to manage the Python environment and dependencies:
 
 ```bash
-python -m pip install --upgrade pip
-pip install uv
-uv sync --extra dev
+python -m pip install uv==0.12.0
+uv sync --locked --extra dev
 ```
 
 Copy and configure `.env`:
@@ -447,28 +519,30 @@ cp scoring.toml.example scoring.toml
 Run once:
 
 ```bash
-uv run python src/app.py
+uv run --locked --extra dev python src/app.py
 ```
 
 Run checks:
 
 ```bash
-uv run black .
-uv run flake8 .
-uv run python -m pytest
+./tools/test-local
+./tools/test-docker
 ```
 
 Run the golden-image scoring benchmark:
 
 ```bash
-.venv/bin/python tools/evaluate_golden_images.py tests/golden_images/manifest.toml
+./tools/test-local --golden
 ```
+
+For a repeatable comparison of weights on the same recorded inputs, use
+`./tools/test-local --golden --replay tests/golden_images/facts.json`.
 
 The benchmark uses checked-in fixture images with human scores in
 `tests/golden_images/manifest.toml`. Add more `[[image]]` entries and
 matching files under `tests/golden_images/images/` to tune scoring
 against known examples. The pytest suite also runs this benchmark as a quality
-gate.
+gate. See [testing](docs/TESTING.md) to refresh the snapshot after fixture changes.
 
 ## Developer Notes
 
@@ -493,6 +567,7 @@ The current implementation separates the main album flow into stage modules:
   contrast, perceptual hash, and portrait quality
 - `src/semantic_analysis.py`: Immich/user facts, face metadata, location,
   content-filter labels, and content-filter matching
+- `src/event_detection.py`: group scored candidates by capture time for review
 - `src/duplicate_detection.py`: pHash near-duplicate grouping after scoring
 - `src/selection.py`: album asset selection from scored candidates
 - `src/album_generator.py`: final Immich album create/update sync
@@ -509,10 +584,10 @@ The target architecture is to split those internals into independent stages:
 - filtering
 - technical analysis
 - semantic analysis
+- scoring
 - event detection
 - duplicate detection
-- scoring
-- diversity selection
+- selection with optional event diversity
 - album generation
 
 The guiding rule for future contributors: analysis stages should produce facts,
@@ -527,12 +602,14 @@ The database now has separate stage-oriented tables alongside the legacy
 `processed_assets` cache used by the current review/export flow:
 
 - `assets`: Immich-sourced metadata from asset discovery
+- `event_memberships`: estimated groups and local picks per album
 - `asset_filter_results`: per-album filtering decisions and reasons
 - `technical_analysis`: objective image facts such as blur, brightness,
   contrast, perceptual hash, and portrait quality
 - `semantic_analysis`: user/semantic facts such as rating, faces, location,
   favorites, edited status, and content-filter labels
-- `asset_scores`: explainable score outputs and score components
+- `album_semantic_analysis`: matches, labels and penalties per album and photo
+- `asset_scores`: explainable score outputs and components per album and photo
 - `duplicate_groups` and `duplicate_group_members`: pHash near-duplicate groups
   found after scoring and before final album selection
 

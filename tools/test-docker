@@ -1,0 +1,24 @@
+#!/bin/sh
+# Use a synthetic Compose environment and no host data volumes.
+set -eu
+cd "$(dirname "$0")/.."
+image=${1:-highlights-local-check}
+compose() {
+    env -i PATH="$PATH" HOME="$HOME" IMMICH_API_KEY=fake IMMICH_API_URL="$1" \
+        docker compose --env-file /dev/null -f docker-compose.yml config --format json
+}
+if compose "" >/dev/null 2>&1; then
+    echo 'Compose accepted an empty server URL' >&2
+    exit 1
+fi
+compose http://example.invalid:2283 | python3 -c '
+import json, sys
+service = json.load(sys.stdin)["services"]["photo-scorer"]
+assert service["environment"]["IMMICH_API_URL"] == "http://example.invalid:2283"
+assert service["environment"]["SCORER_DRY_RUN"] == "true"
+assert service.get("restart", "no") == "no"
+'
+docker build -t "$image" .
+test "$(docker image inspect --format '{{json .Config.Cmd}}' "$image")" = '["python","app.py"]'
+docker run --rm --network none "$image" python app.py --help
+docker run --rm --network none -i "$image" python - < tools/docker_smoke.py

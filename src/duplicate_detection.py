@@ -270,9 +270,7 @@ def deduplicate_scored_assets(
         try:
             _normalize_phash(phash)
         except ValueError:
-            logger.warning(
-                "Skipping invalid pHash for duplicate detection: %s", asset_id
-            )
+            logger.warning("Skipping invalid pHash for duplicate detection")
             continue
         phashes[asset_id] = phash
 
@@ -317,9 +315,7 @@ def deduplicate_scored_assets(
     }
     if groups:
         logger.info(
-            "Duplicate detection for album bucket '%s': groups=%s, suppressed=%s, "
-            "threshold=%s",
-            album_bucket,
+            "Duplicate detection: groups=%s, suppressed=%s, " "threshold=%s",
             len(groups),
             len(suppressed_ids),
             threshold,

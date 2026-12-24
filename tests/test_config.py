@@ -70,3 +70,19 @@ def test_parse_log_level_env_accepts_known_levels(monkeypatch):
     monkeypatch.setenv("TEST_LOG_LEVEL", "verbose")
     with pytest.raises(ValueError, match="TEST_LOG_LEVEL must be one of"):
         parse_log_level_env("TEST_LOG_LEVEL")
+
+
+@pytest.mark.parametrize("value", ["True", "FALSE", " true", "false "])
+def test_bool_requires_literal_value(monkeypatch, value):
+    monkeypatch.setenv("TEST_BOOL", value)
+    with pytest.raises(ValueError):
+        parse_bool_env("TEST_BOOL")
+
+
+@pytest.mark.parametrize(
+    "url", ["http://host/base/api/", "https://key@host", "http://host?x=1"]
+)
+def test_invalid_immich_base(monkeypatch, url):
+    monkeypatch.setenv("TEST_URL", url)
+    with pytest.raises(ValueError):
+        parse_base_url_env("TEST_URL", "")

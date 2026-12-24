@@ -33,17 +33,24 @@ class ScoringConfig:
     low_contrast_penalty: int = -5
     high_contrast_threshold: float = 80
     high_contrast_bonus: int = 3
+    low_entropy_threshold: float = 6.0
+    low_entropy_penalty: int = -8
+    high_edge_density_threshold: float = 0.20
+    high_edge_density_penalty: int = -5
     dark_brightness_threshold: float = 35
     bright_brightness_threshold: float = 225
     brightness_penalty: int = -10
     max_portrait_quality_bonus: int = 15
     content_filter_min_penalty: int = -50
     duplicate_detection_enabled: bool = True
-    duplicate_phash_distance_threshold: int = 6
+    duplicate_phash_distance_threshold: int = 10
     timestamp_duplicate_detection_enabled: bool = True
-    timestamp_duplicate_window_seconds: int = 2
-    timestamp_duplicate_phash_threshold: int = 10
+    timestamp_duplicate_window_seconds: int = 5
+    timestamp_duplicate_phash_threshold: int = 14
     immich_duplicate_detection_enabled: bool = True
+    event_diversity_enabled: bool = False
+    event_min_score: int = 50
+    event_max_score_drop: int = 5
 
 
 DEFAULT_SCORING_CONFIG = ScoringConfig()
@@ -60,6 +67,7 @@ def load_scoring_config(path: str | None = None) -> ScoringConfig:
         "technical_quality",
         "content_filters",
         "duplicate_detection",
+        "selection",
     }
     unknown_sections = set(data) - allowed_sections
     if unknown_sections:
@@ -73,13 +81,18 @@ def load_scoring_config(path: str | None = None) -> ScoringConfig:
         if not isinstance(section, dict):
             raise ValueError(f"Scoring config section {section_name!r} must be a table")
         for key, value in section.items():
-            if key not in values:
+            if key not in values or key.startswith("event_") != (
+                section_name == "selection"
+            ):
                 raise ValueError(f"Unknown scoring config field {section_name}.{key}")
             values[key] = _typed_value(
                 value,
                 values[key],
                 f"{section_name}.{key}",
             )
+    for key in ("event_min_score", "event_max_score_drop"):
+        if type(values[key]) is not int or not 0 <= values[key] <= 100:
+            raise ValueError(f"selection.{key} must be an integer from 0 to 100")
     return replace(DEFAULT_SCORING_CONFIG, **values)
 
 
@@ -105,11 +118,16 @@ def _typed_value(value, default_value, field: str):
     return _number(value, field)
 
 
-def score_blur(blur: float, config: ScoringConfig = DEFAULT_SCORING_CONFIG) -> int:
+def score_blur(
+    blur: float,
+    config: ScoringConfig = DEFAULT_SCORING_CONFIG,
+    *,
+    person_present: bool = False,
+) -> int:
     """Score image sharpness from a precomputed blur variance."""
     if blur < config.blur_low_threshold:
         return config.blur_low_penalty
-    if blur > config.blur_high_threshold:
+    if blur > config.blur_high_threshold and person_present:
         return config.blur_high_bonus
     return 0
 
@@ -118,6 +136,8 @@ def score_dimensions(
     width: int,
     height: int,
     config: ScoringConfig = DEFAULT_SCORING_CONFIG,
+    *,
+    person_present: bool = False,
 ) -> int:
     """Reward large images and penalize very small assets."""
     score = 0
@@ -125,7 +145,7 @@ def score_dimensions(
     if min(width, height) < config.small_image_min_side:
         score += config.small_image_penalty
     # Large originals tend to contain more usable detail for highlights.
-    if max(width, height) > config.large_image_max_side:
+    if max(width, height) > config.large_image_max_side and person_present:
         score += config.large_image_bonus
     return score
 
@@ -236,9 +256,38 @@ def score_brightness(
 def score_portrait_quality(
     portrait_quality: int,
     config: ScoringConfig = DEFAULT_SCORING_CONFIG,
+    *,
+    person_present: bool = False,
 ) -> int:
     """Reward sharp-subject/soft-background photos without dominating the score."""
+    if not person_present:
+        portrait_quality = min(int(portrait_quality), 4)
     return max(0, min(config.max_portrait_quality_bonus, int(portrait_quality)))
+
+
+def score_texture(
+    details: dict, config: ScoringConfig = DEFAULT_SCORING_CONFIG
+) -> dict:
+    """Apply modest texture penalties only to scenes without a person or face."""
+    portrait = details.get("person_present") or details.get("face_count")
+    entropy = details.get("gray_entropy")
+    density = details.get("edge_density")
+    return {
+        "low_entropy": (
+            config.low_entropy_penalty
+            if not portrait
+            and entropy is not None
+            and entropy < config.low_entropy_threshold
+            else 0
+        ),
+        "high_edge_density": (
+            config.high_edge_density_penalty
+            if not portrait
+            and density is not None
+            and density > config.high_edge_density_threshold
+            else 0
+        ),
+    }
 
 
 def score_content_filters(
@@ -270,8 +319,18 @@ def calculate_score_details(
     inputs.pop("exif", None)
     components = {
         "base": config.base_score,
-        "blur": score_blur(details["blur_variance"], config),
-        "dimensions": score_dimensions(width, height, config),
+        **score_texture(details, config),
+        "blur": score_blur(
+            details["blur_variance"],
+            config,
+            person_present=details.get("person_present", False),
+        ),
+        "dimensions": score_dimensions(
+            width,
+            height,
+            config,
+            person_present=details.get("person_present", False),
+        ),
         "faces": score_faces(details["face_count"], config),
         "face_quality": score_face_quality(details["face_quality"], config),
         "persons": score_persons(details.get("person_present", False), config),
@@ -298,6 +357,7 @@ def calculate_score_details(
         "portrait_quality": score_portrait_quality(
             details.get("portrait_quality", 0),
             config,
+            person_present=details.get("person_present", False),
         ),
         "content_filter_penalty": score_content_filters(
             details.get("content_filter_penalty", 0),

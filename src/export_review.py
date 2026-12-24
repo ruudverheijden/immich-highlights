@@ -1,6 +1,7 @@
 """Development-only HTML review export for inspecting scores and thumbnails."""
 
 import argparse
+from contextlib import closing
 from datetime import datetime
 import html
 import json
@@ -9,6 +10,23 @@ import sqlite3
 from pathlib import Path
 
 import requests
+
+try:
+    from .review_data import (
+        ranked_candidates,
+        membership_scores,
+        event_statuses,
+        parse_json,
+        load_pipeline_summaries,
+    )
+except ImportError:
+    from review_data import (
+        ranked_candidates,
+        membership_scores,
+        event_statuses,
+        parse_json,
+        load_pipeline_summaries,
+    )
 
 try:
     from dotenv import load_dotenv
@@ -98,16 +116,6 @@ def attach_local_thumbnails(
     return downloaded
 
 
-def parse_json(value, fallback):
-    """Parse a JSON string from SQLite without leaking decode errors to callers."""
-    if not value:
-        return fallback
-    try:
-        return json.loads(value)
-    except json.JSONDecodeError:
-        return fallback
-
-
 PHOTO_DATETIME_KEYS = (
     "localDateTime",
     "dateTimeOriginal",
@@ -139,35 +147,23 @@ def format_datetime(value) -> str:
     return parsed.strftime("%Y-%m-%d %H:%M")
 
 
-def load_processed_assets(db_path: str, limit: int | None = None) -> list[dict]:
-    """Read scored assets from the database in descending score order."""
-    conn = sqlite3.connect(db_path)
-    cur = conn.cursor()
-    sql = (
-        "SELECT asset_id, score, rating, score_details_json, processed_at, exif_json "
-        "FROM processed_assets ORDER BY score DESC, processed_at DESC"
-    )
-    params = ()
-    if limit is not None:
-        sql += " LIMIT ?"
-        params = (limit,)
-    cur.execute(sql, params)
-    rows = cur.fetchall()
-    conn.close()
-    assets = []
-    for row in rows:
-        exif = parse_json(row[5], {})
-        assets.append(
-            {
-                "asset_id": row[0],
-                "score": row[1],
-                "rating": row[2],
-                "score_details": parse_json(row[3], {}),
-                "processed_at": row[4],
-                "photo_datetime": first_photo_datetime(exif, fallback=row[4]),
-            }
-        )
-    return assets
+def load_processed_assets(
+    db_path: str, limit: int | None = None, *, bucket=None
+) -> list[dict]:
+    """Return the legacy latest scores or the requested rule's ranked candidates."""
+    with closing(sqlite3.connect(db_path)) as conn:
+        rows = ranked_candidates(conn, bucket, limit)
+        return [
+            dict(
+                asset_id=asset_id,
+                score=score,
+                rating=rating,
+                score_details=details,
+                processed_at=processed,
+                photo_datetime=first_photo_datetime(exif, fallback=processed),
+            )
+            for asset_id, score, rating, details, processed, exif in rows
+        ]
 
 
 def load_album_memberships(db_path: str) -> tuple[list[dict], dict[str, list[dict]]]:
@@ -237,6 +233,8 @@ def load_filter_memberships(db_path: str) -> dict[str, list[dict]]:
         "SELECT asset_id, album_bucket, included, reason " "FROM asset_filter_results"
     )
     rows = cur.fetchall()
+    scores = membership_scores(conn)
+    events = event_statuses(conn)
     conn.close()
 
     memberships = {}
@@ -244,305 +242,13 @@ def load_filter_memberships(db_path: str) -> dict[str, list[dict]]:
         memberships.setdefault(asset_id, []).append(
             {
                 "bucket": bucket,
+                **events.get((asset_id, bucket), {}),
+                **scores.get((asset_id, bucket), {}),
                 "included": bool(included),
                 "reason": reason,
             }
         )
     return memberships
-
-
-def query_single_value(cur, sql: str, params=(), default=0):
-    """Return one scalar query value with a safe default."""
-    cur.execute(sql, params)
-    row = cur.fetchone()
-    if not row or row[0] is None:
-        return default
-    return row[0]
-
-
-def placeholders(values: list[str]) -> str:
-    """Return SQLite placeholders for a non-empty list."""
-    return ",".join("?" for _value in values)
-
-
-def unique_asset_ids_for_bucket(cur, bucket: str | None) -> list[str]:
-    """Return candidate asset ids for one album bucket or all buckets."""
-    if bucket is None:
-        cur.execute("SELECT DISTINCT asset_id FROM asset_filter_results")
-    else:
-        cur.execute(
-            "SELECT DISTINCT asset_id FROM asset_filter_results WHERE album_bucket = ?",
-            (bucket,),
-        )
-    return [row[0] for row in cur.fetchall()]
-
-
-def count_for_assets(
-    cur, table_name: str, asset_ids: list[str], where: str = ""
-) -> int:
-    """Count rows in a stage table for a known asset set."""
-    if not asset_ids:
-        return 0
-    sql = (
-        f"SELECT COUNT(*) FROM {table_name} "
-        f"WHERE asset_id IN ({placeholders(asset_ids)})"
-    )
-    if where:
-        sql += f" AND {where}"
-    return query_single_value(cur, sql, asset_ids)
-
-
-def score_stats_for_assets(cur, asset_ids: list[str]) -> dict:
-    """Return score count and range for a known asset set."""
-    if not asset_ids:
-        return {"count": 0, "average": 0, "highest": 0, "lowest": 0}
-    cur.execute(
-        "SELECT COUNT(*), AVG(score), MAX(score), MIN(score) "
-        "FROM processed_assets "
-        f"WHERE asset_id IN ({placeholders(asset_ids)})",
-        asset_ids,
-    )
-    count, average, highest, lowest = cur.fetchone()
-    return {
-        "count": count or 0,
-        "average": round(average or 0, 1),
-        "highest": highest or 0,
-        "lowest": lowest or 0,
-    }
-
-
-def content_label_counts(cur, asset_ids: list[str]) -> dict[str, int]:
-    """Count content-filter labels from semantic analysis for a known asset set."""
-    if not asset_ids:
-        return {}
-    cur.execute(
-        "SELECT content_labels_json FROM semantic_analysis "
-        f"WHERE asset_id IN ({placeholders(asset_ids)})",
-        asset_ids,
-    )
-    counts = {}
-    for (labels_json,) in cur.fetchall():
-        labels = parse_json(labels_json, [])
-        if not isinstance(labels, list):
-            continue
-        for label in labels:
-            counts[str(label)] = counts.get(str(label), 0) + 1
-    return dict(sorted(counts.items()))
-
-
-def content_labeled_asset_count(cur, asset_ids: list[str]) -> int:
-    """Count assets that have at least one content-filter label."""
-    if not asset_ids:
-        return 0
-    cur.execute(
-        "SELECT content_labels_json FROM semantic_analysis "
-        f"WHERE asset_id IN ({placeholders(asset_ids)})",
-        asset_ids,
-    )
-    count = 0
-    for (labels_json,) in cur.fetchall():
-        labels = parse_json(labels_json, [])
-        if isinstance(labels, list) and labels:
-            count += 1
-    return count
-
-
-def filter_reason_counts(cur, bucket: str | None) -> dict[str, int]:
-    """Count filtering reasons for one album bucket or all buckets."""
-    if bucket is None:
-        cur.execute("SELECT reason, COUNT(*) FROM asset_filter_results GROUP BY reason")
-    else:
-        cur.execute(
-            "SELECT reason, COUNT(*) FROM asset_filter_results "
-            "WHERE album_bucket = ? GROUP BY reason",
-            (bucket,),
-        )
-    return {str(reason): count for reason, count in cur.fetchall()}
-
-
-def duplicate_stats(cur, bucket: str | None) -> dict:
-    """Count duplicate groups and suppressed members."""
-    if bucket is None:
-        cur.execute("SELECT group_id, reason FROM duplicate_groups")
-    else:
-        cur.execute(
-            "SELECT group_id, reason FROM duplicate_groups WHERE album_bucket = ?",
-            (bucket,),
-        )
-    groups = cur.fetchall()
-    if not groups:
-        return {"groups": 0, "suppressed": 0, "reasons": {}}
-
-    group_ids = [group_id for group_id, _reason in groups]
-    cur.execute(
-        "SELECT group_id, COUNT(*) FROM duplicate_group_members "
-        f"WHERE group_id IN ({placeholders(group_ids)}) GROUP BY group_id",
-        group_ids,
-    )
-    member_counts = {group_id: count for group_id, count in cur.fetchall()}
-    reasons = {}
-    for _group_id, reason in groups:
-        reasons[str(reason)] = reasons.get(str(reason), 0) + 1
-    return {
-        "groups": len(groups),
-        "suppressed": sum(
-            max(0, member_counts.get(group_id, 0) - 1) for group_id in group_ids
-        ),
-        "reasons": dict(sorted(reasons.items())),
-    }
-
-
-def selected_asset_count(albums: list[dict], bucket: str | None) -> int:
-    """Count selected/generated album assets for one bucket or all buckets."""
-    if bucket is None:
-        return sum(len(album.get("asset_ids", [])) for album in albums)
-    for album in albums:
-        if album.get("bucket") == bucket:
-            return len(album.get("asset_ids", []))
-    return 0
-
-
-def build_pipeline_summary_for_bucket(
-    cur,
-    albums: list[dict],
-    bucket: str | None,
-    label: str,
-) -> dict:
-    """Build summary cards for one album bucket or the aggregate view."""
-    asset_ids = unique_asset_ids_for_bucket(cur, bucket)
-    candidate_count = (
-        query_single_value(cur, "SELECT COUNT(*) FROM asset_filter_results")
-        if bucket is None
-        else query_single_value(
-            cur,
-            "SELECT COUNT(*) FROM asset_filter_results WHERE album_bucket = ?",
-            (bucket,),
-        )
-    )
-    accepted_count = (
-        query_single_value(
-            cur,
-            "SELECT COUNT(*) FROM asset_filter_results WHERE included = 1",
-        )
-        if bucket is None
-        else query_single_value(
-            cur,
-            "SELECT COUNT(*) FROM asset_filter_results "
-            "WHERE album_bucket = ? AND included = 1",
-            (bucket,),
-        )
-    )
-    rejected_count = candidate_count - accepted_count
-    technical_count = count_for_assets(cur, "technical_analysis", asset_ids)
-    semantic_count = count_for_assets(cur, "semantic_analysis", asset_ids)
-    scores = score_stats_for_assets(cur, asset_ids)
-    labels = content_label_counts(cur, asset_ids)
-    labeled_asset_count = content_labeled_asset_count(cur, asset_ids)
-    duplicates = duplicate_stats(cur, bucket)
-
-    stages = [
-        {
-            "title": "Asset Discovery",
-            "metrics": {
-                "Candidates found": candidate_count,
-                "Unique assets": len(asset_ids),
-            },
-        },
-        {
-            "title": "Filtering",
-            "metrics": {
-                "Accepted": accepted_count,
-                "Rejected": rejected_count,
-            },
-            "details": filter_reason_counts(cur, bucket),
-        },
-        {
-            "title": "Technical Analysis",
-            "metrics": {
-                "Analyzed": technical_count,
-                "With pHash": count_for_assets(
-                    cur,
-                    "technical_analysis",
-                    asset_ids,
-                    "phash IS NOT NULL AND phash != ''",
-                ),
-            },
-        },
-        {
-            "title": "Semantic Analysis",
-            "metrics": {
-                "Analyzed": semantic_count,
-                "With faces": count_for_assets(
-                    cur,
-                    "semantic_analysis",
-                    asset_ids,
-                    "face_count > 0",
-                ),
-                "With location": count_for_assets(
-                    cur,
-                    "semantic_analysis",
-                    asset_ids,
-                    "has_location = 1",
-                ),
-                "With rating": count_for_assets(
-                    cur,
-                    "semantic_analysis",
-                    asset_ids,
-                    "rating IS NOT NULL",
-                ),
-            },
-        },
-        {
-            "title": "Content Filters",
-            "metrics": {
-                "Matched assets": labeled_asset_count,
-                "Label hits": sum(labels.values()),
-            },
-            "details": labels,
-        },
-        {
-            "title": "Scoring",
-            "metrics": {
-                "Scored": scores["count"],
-                "Average score": scores["average"],
-                "Highest score": scores["highest"],
-                "Lowest score": scores["lowest"],
-            },
-        },
-        {
-            "title": "Duplicate Detection",
-            "metrics": {
-                "Groups": duplicates["groups"],
-                "Suppressed": duplicates["suppressed"],
-            },
-            "details": duplicates["reasons"],
-        },
-        {
-            "title": "Album Selection",
-            "metrics": {
-                "Selected": selected_asset_count(albums, bucket),
-            },
-        },
-    ]
-    return {"label": label, "stages": stages}
-
-
-def load_pipeline_summaries(db_path: str, albums: list[dict]) -> dict[str, dict]:
-    """Load pipeline summary cards for all albums and each album bucket."""
-    conn = sqlite3.connect(db_path)
-    cur = conn.cursor()
-    summaries = {
-        "all": build_pipeline_summary_for_bucket(cur, albums, None, "All albums")
-    }
-    for album in albums:
-        summaries[album["bucket"]] = build_pipeline_summary_for_bucket(
-            cur,
-            albums,
-            album["bucket"],
-            album["name"],
-        )
-    conn.close()
-    return summaries
 
 
 def attach_album_memberships(assets: list[dict], memberships: dict[str, list[dict]]):
@@ -602,6 +308,21 @@ def attach_pipeline_statuses(
                 {
                     "album": album_names.get(bucket, bucket),
                     "bucket": bucket,
+                    **(
+                        {"score": filter_row["score"], "labels": filter_row["labels"]}
+                        if filter_row and "score" in filter_row
+                        else {}
+                    ),
+                    **(
+                        {"event": filter_row["event"], "picked": filter_row["picked"]}
+                        if filter_row and "event" in filter_row
+                        else {}
+                    ),
+                    **(
+                        {"diversity": filter_row["diversity"]}
+                        if filter_row and "diversity" in filter_row
+                        else {}
+                    ),
                     "candidate": "yes" if filter_row else "no",
                     "filter": filter_text,
                     "duplicate": duplicate_text,
@@ -734,8 +455,19 @@ def render_pipeline_status(asset: dict) -> str:
         filter_text = html.escape(str(status.get("filter", "unknown")))
         duplicate = html.escape(str(status.get("duplicate", "unknown")))
         selection = html.escape(str(status.get("selection", "unknown")))
+        context = ""
+        if "score" in status:
+            labels = html.escape(", ".join(status["labels"]) or "—")
+            context = f"<span>Score: {int(status['score'])} · Labels: {labels}</span>"
+        if "event" in status:
+            number = int(status["event"]) if status["event"] else "unassigned"
+            picked = "yes" if status["picked"] else "no"
+            context += f"<span>Event: {number} · Local pick: {picked}</span>"
+        if "diversity" in status:
+            context += f"<span>{html.escape(status['diversity'])}</span>"
         rows.append(
             "<div class='pipeline-status-row'>"
+            f"{context}"
             f"<strong>{album}</strong>"
             f"<span>Candidate: {candidate}</span>"
             f"<span>Filter: {filter_text}</span>"
@@ -1628,13 +1360,26 @@ def write_review_html(
     limit: int | None = None,
     api_key: str = "",
     download_thumbnails: bool = True,
+    bucket: str | None = None,
 ) -> Path:
     """Write the review report and return the output path."""
-    assets = load_processed_assets(db_path, limit=limit)
+    assets = load_processed_assets(db_path, limit=limit, bucket=bucket)
     albums, memberships = load_album_memberships(db_path)
     duplicate_memberships = load_duplicate_memberships(db_path)
     filter_memberships = load_filter_memberships(db_path)
+    if bucket is not None:
+        albums = [a for a in albums if a["bucket"] == bucket] or [
+            {"name": bucket, "bucket": bucket, "asset_ids": []}
+        ]
+        for index in (memberships, duplicate_memberships, filter_memberships):
+            for key, rows in index.items():
+                index[key] = [row for row in rows if row["bucket"] == bucket]
     pipeline_summaries = load_pipeline_summaries(db_path, albums)
+    if bucket is not None:
+        pipeline_summaries = {
+            "all": pipeline_summaries[bucket],
+            bucket: pipeline_summaries[bucket],
+        }
     attach_album_memberships(assets, memberships)
     attach_duplicate_memberships(assets, duplicate_memberships)
     attach_pipeline_statuses(assets, albums, filter_memberships)
@@ -1676,6 +1421,9 @@ def parse_args():
         default=os.getenv("IMMICH_API_URL", DEFAULT_IMMICH_URL),
     )
     parser.add_argument("--output", default=DEFAULT_OUTPUT_PATH)
+    parser.add_argument(
+        "--bucket", help="Review the scored candidates of one album rule"
+    )
     parser.add_argument("--limit", type=int, default=None)
     parser.add_argument("--api-key", default=os.getenv("IMMICH_API_KEY", ""))
     parser.add_argument(
@@ -1696,6 +1444,7 @@ def main():
         immich_url=args.immich_url,
         output_path=args.output,
         limit=args.limit,
+        bucket=args.bucket,
         api_key=args.api_key,
         download_thumbnails=not args.no_download_thumbnails,
     )

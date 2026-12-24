@@ -32,9 +32,22 @@ edited_bonus = 10
 
 # Maximum extra score for portrait-like photos: a sharp subject with a softer
 # background. This is an image-analysis signal, not the iOS Portrait metadata.
+# Without a detected person this component is capped at four points.
 max_portrait_quality_bonus = 15
 
 [technical_quality]
+# Measure grayscale texture on a copy with a longest side of at most 640 px.
+# These two adjustments skip photos with a detected person or face.
+# Low entropy (0 to 8 bits) means few effective gray levels. Graphics often
+# have this property, but a minimalist photo can have it too.
+low_entropy_threshold = 6.0
+low_entropy_penalty = -8
+
+# Fraction of pixels marked as edges (0 to 1). Dense repeated details can
+# dominate a frame. Set either penalty to zero to disable that adjustment.
+high_edge_density_threshold = 0.20
+high_edge_density_penalty = -5
+
 # Blur variance is higher for sharper images. Values depend on thumbnail size and
 # content, so tune these with the review export instead of treating them as
 # universal camera-quality numbers.
@@ -48,7 +61,7 @@ blur_low_penalty = -20
 # If blur variance is above this value, the photo is considered clearly sharp.
 blur_high_threshold = 200
 
-# Applied when blur variance is above blur_high_threshold.
+# Awarded above blur_high_threshold only when YOLO detects a person.
 blur_high_bonus = 10
 
 # If the shortest side of the image is below this pixel size, the image is
@@ -62,7 +75,7 @@ small_image_penalty = -15
 # having enough detail/resolution.
 large_image_max_side = 3000
 
-# Applied when the image is larger than large_image_max_side.
+# Awarded above large_image_max_side only when YOLO detects a person.
 large_image_bonus = 5
 
 # If EXIF ISO is above this value, the photo may be noisy because it was likely
@@ -144,3 +157,16 @@ timestamp_duplicate_window_seconds = 5
 # little looser than duplicate_phash_distance_threshold because the timestamp
 # adds extra confidence. If false positives appear, lower this first.
 timestamp_duplicate_phash_threshold = 14
+
+[selection]
+# After duplicate removal, give new events a place by replacing extra photos
+# from repeated events. Keep false for the original highest-score selection.
+event_diversity_enabled = false
+
+# Only introduce a photo from a new event if it reaches this score (0 to 100).
+# This floor does not remove any photos from the initial selection.
+event_min_score = 50
+
+# Allow at most this many points of loss per replacement (0 to 100).
+# Set to zero to allow only equally scored alternatives.
+event_max_score_drop = 5

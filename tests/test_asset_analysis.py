@@ -407,3 +407,44 @@ def test_collect_image_details_preserves_content_filter_details():
     assert details["content_filter_matches"] == matches
     assert details["content_labels"] == ["receipt", "shopping"]
     assert details["content_filter_penalty"] == -30
+
+
+def test_texture_measures_gray_levels_edges_and_standardized_sharpness():
+    from src.technical_analysis import measure_texture
+
+    image = Image.new("L", (1280, 640), 0)
+    assert measure_texture(image) == dict(
+        blur_variance=0, edge_density=0, gray_entropy=0
+    )
+    ImageDraw.Draw(image).rectangle((640, 0, 1279, 639), fill=255)
+    measured = measure_texture(image)
+    assert image.size == (1280, 640)
+    image.thumbnail((640, 640))
+    assert measured["blur_variance"] == compute_blur_variance(image)
+    assert 0 < measured["edge_density"] < 0.1
+    assert 1 <= measured["gray_entropy"] < 2
+
+
+def test_detector_retries_failure_and_reuses_loaded_model(monkeypatch):
+    import sys
+    from types import SimpleNamespace
+    from src import semantic_analysis as analysis
+
+    calls = []
+
+    def build(weights):
+        calls.append(weights)
+        if len(calls) == 1:
+            raise OSError("temporarily unavailable")
+        return object()
+
+    monkeypatch.setitem(sys.modules, "ultralytics", SimpleNamespace(YOLO=build))
+    analysis._build_detector.cache_clear()
+    try:
+        assert analysis._load_yolo_model() is None
+        model = analysis._load_yolo_model()
+        assert model is not None
+        assert analysis._load_yolo_model() is model
+        assert len(calls) == 2
+    finally:
+        analysis._build_detector.cache_clear()
