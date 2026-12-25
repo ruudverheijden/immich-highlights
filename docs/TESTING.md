@@ -11,6 +11,7 @@ Use Python 3.14 and uv 0.12.0 from the repository root. Install once with `uv sy
 | Score helpers | `./tools/test-local -q tests/test_scoring_engine.py` |
 | Selection and warm configuration changes | `./tools/test-local -q -k "selection or diverse"` |
 | Event estimates and scoped report | `./tools/test-local -q -k "event or overlapping"` |
+| Blind study and rating validation | `./tools/test-local -q tests/test_validate_preferences.py` |
 | Ranking report | `./tools/test-local --golden` |
 
 The [runner](../tools/test-local) copies working Python files directly under src, tests and tools, the golden fixtures, model and example TOML files into a disposable directory. Add new nested modules or fixture directories to its input list when introducing them. It clears inherited variables and uses a temporary home. It does not block networking. Use mocked clients. Arguments select pytest only, except for --golden. A failed command returns nonzero. Compare any failures to [recorded evidence](VERIFICATION.md).

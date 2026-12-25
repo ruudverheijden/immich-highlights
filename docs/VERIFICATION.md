@@ -207,3 +207,21 @@ Compared with clean 10a8993. The same 35-image CPU YOLO manifest, model, scoring
 Synthetic post-deduplication comparison at four places with scores 95, 84, 83, 82, 81, 80 and 60. The first four share one event and each remaining photo belongs to another. Enabling the default bounds replaced 82 with 81 and 83 with 80. Coverage rose from one to three events and the largest group fell from four to two picks. Total score fell from 344 to 340. The 60-point candidate stayed out. Across 1,024 event assignments and seven limits the selector preserved size, ordering and existing events. A separate warm pipeline run toggled diversity off, on and off, verifying the simulated album IDs, comparison metrics, scoped HTML and removal of stale swaps without additional previews.
 
 The focused selection, diversity and overlapping-window run passed 17 tests. In the isolated development snapshot Black left 41 files unchanged, Flake8 passed, Python pytest passed 176 tests in 19.82 s and tools/test-local passed 176 in 5.38 s. Offline Docker passed CPU inference, dry-runs, sync, retry and HTTP failure with the packaged default off. No live library, hosted CI or independently annotated events were used. Personal preference and event accuracy remain open for phase 4C.
+
+## Phase 4C · DATA-02 blind validation tooling
+
+Compared with clean a7f596d. Eight focused tests passed. In an isolated copy Black left 43 files unchanged, Flake8 passed, Python pytest passed 184 tests in 17.73 s and tools/test-local passed 184 in 5.34 s. The same CPU YOLO manifest, weights and evaluator produced byte-identical golden reports. Recall 1.000, one selected reject (backpack-cyclist), Spearman 0.750, no entrants, exits or missed accepts. Four of six tied at 54 entered by manifest order.
+
+Synthetic SQLite tests covered equal scores, a suppressed preferred photo, an existing swap, ambiguous annotations, mismatched studies and invalid ratings. The annotated fixture counted one correct pair, two false merges and one false split. In isolated headless Chrome, four synthetic thumbnails exercised required fields and local autosave. The browser test intercepted the generated download blob and passed its contents to the compare CLI. Both selections contained two picks with one replacement. Saving through an operating system download dialog was not tested.
+
+No private library, independent human ratings, hosted CI or Docker run for this developer-only change. The cap indicator cannot establish unseen coverage. Keep the current selection defaults pending independent evidence.
+
+### DATA-02 · Quick rating controls
+
+Black and Flake8 passed in an isolated copy. Python pytest passed 184 tests in 18.56 s and tools/test-local passed 184 in 5.57 s. A synthetic Chrome session restored a prior rating and code, clicked stars, created and reused a numbered event, cleared a code, navigated to missing ratings, rated from zoom with the keyboard and verified the download payload. The active local study was regenerated with the same study identifier and ordered photo references. In-app browser reload and actual saved answers were not inspected.
+
+### Phase 4C closeout · Three blind comparisons
+
+Completed two 100-photo studies and one 40-photo review covering the union of two 30-photo selections from a third 100-candidate window. The windows had disjoint asset IDs and checksums. The first study was exploratory and the second and third held the compared rules fixed before ratings. Private photos, rating exports and local databases were kept outside Git. See [the results and limitations](MOMENT_SELECTION_RESEARCH.md) and [the ranking decision](decisions/README.md).
+
+Rechecked cb5ebf9 with the closeout documentation in an isolated copy. Black and Flake8 passed. Python pytest passed 184 tests in 18.72 s and tools/test-local passed 184 in 5.46 s. The CPU golden gate passed with recall 1.000, one selected reject and Spearman 0.750. The closeout used saved study inputs and made no new live Immich requests. Docker was left to the hosted workflow.

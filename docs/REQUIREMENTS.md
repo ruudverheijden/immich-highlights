@@ -19,9 +19,10 @@ Status follows the latest [verification record](VERIFICATION.md). Implemented me
 | SCORE-02 | Meet the checked-in manifest gates under a documented detector mode. | Implemented | Phase 2C live and frozen benchmark plus adverse tie order |
 | DUP-01 | Select the best representative after scoring. Burst detection requires both time and visual similarity. | Implemented | test_duplicate_detection |
 | SEL-01 | By default select up to the configured limit by descending score after deduplication. | Implemented | selection and golden ranking |
-| SEL-02 | Measure distinct events and reduce overrepresentation in selected albums. | Partial | Optional bounded replacements and review comparison verified on synthetic groups. Independent validation remains open |
+| SEL-02 | Measure distinct events and reduce overrepresentation in selected albums. | Partial | Optional diversity evaluated on annotated windows. Event and tie changes did not produce consistent gains. See [the results](MOMENT_SELECTION_RESEARCH.md) |
 | SYNC-01 | Dry-run leaves server membership and confirmed local mappings unchanged. | Implemented | Simulate then apply with a recording client |
 | SYNC-02 | Repeated successful syncs avoid redundant writes and interrupted changes can recover. | Partial | Existing IDs recover after partial changes. A lost create response without an ID still needs operator review |
+| DATA-02 | Blindly rate a frozen album with stars, keyboard shortcuts and reusable event buttons and compare personal preferences and manual events at equal selection size. | Implemented | Synthetic SQLite and Chrome checks plus three completed private blind reviews. |
 | DATA-01 | Review explains selections separately for intersecting album windows. | Implemented | Reversed windows, SQLite, scoped HTML and empty rerun |
 | QA-01 | Local and hosted checks use the same locked environment and verify Docker startup. | Partial | Phase 2C local suite and packaging pass. Hosted run pending |
 | PRIV-01 | Keep personal data and response bodies out of routine diagnostics. | Implemented | Synthetic log markers and invalid upstream JSON |

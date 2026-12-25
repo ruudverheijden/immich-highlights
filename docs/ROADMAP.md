@@ -13,7 +13,7 @@ Use [requirements](REQUIREMENTS.md) for current behavior and [verification](VERI
 | 3 · Locally verified | DATA-01 and PRIV-01. Address 11, reduce repeated model loads and split orchestration | Cross-window replay, sanitized logs and cold/warm timing with output parity |
 | 4A · Locally verified | SEL-02 detection and measurement | Synthetic capture sequences, bucket coverage and unchanged selection |
 | 4B · Locally verified | SEL-02 diversity | Compare event coverage and concentration against score-only selection at equal album size |
-| 4C · Evaluation | Preference and candidate coverage | Validate on independent annotated events and check candidate truncation |
+| 4C · Complete | DATA-02 blind validation and SEL-02 evaluation | Three rated windows compared at equal album size. Retain the current tie order, duplicate rules and event defaults. See [the results](MOMENT_SELECTION_RESEARCH.md) |
 | 5 · Operations | Scheduling, monitoring, recovery and release automation | Demonstrated restore, supported architectures and repeatable release process |
 
-Review ambiguous creation recovery under SYNC-02. Next evaluate SEL-02 on independently annotated events. Check the first hosted QA-01 run after push. Keep deployment blocked while the P0 checks fail. Preserve local scoring edits independently of the packaging work.
+Review ambiguous creation recovery under SYNC-02. Keep deployment blocked while the P0 checks fail. Preserve local scoring edits independently of the packaging work.
