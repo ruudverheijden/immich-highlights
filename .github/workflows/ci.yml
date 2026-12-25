@@ -29,3 +29,5 @@ jobs:
       - uses: actions/checkout@v5
       - name: Verify Compose, build and run offline integration tests
         run: ./tools/test-docker
+      - name: Verify the scheduled job with a temporary database
+        run: python3 tools/scheduler_smoke.py highlights-local-check

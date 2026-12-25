@@ -58,3 +58,19 @@ The [CI workflow](../.github/workflows/ci.yml) runs independent Python and Docke
 Check shell syntax with `sh -n tools/test-local`. Validate skill frontmatter, template metadata, relative document links and referenced IDs. Test a passing selector, the full suite and the benchmark. Confirm expected failures propagate. Record changes to the baseline explicitly.
 
 For DATA-01 run `./tools/test-local -k overlapping` to compare both rule orders, independent HTML reports, the ranking limit and an empty rerun. For PRIV-01 check synthetic marker exclusion with `./tools/test-local -k 'overlapping or redacts or invalid_json'`. The Docker smoke test counts reads across three overlapping windows and verifies the score and label join.
+
+
+## Scheduler checks
+
+Run `./tools/test-local -q tests/test_nas_scheduler.py` for preflight, overlap and exit-code checks with a simulated Docker CLI. On a host without util-linux flock these tests use Python fcntl for the same advisory lock. In Docker CI, `python3 tools/scheduler_smoke.py highlights-local-check` uses native flock and real Compose. Run it after `./tools/test-docker` to reuse the candidate image. It starts a synthetic Immich server on an internal network and uses a temporary database. It checks successful scoring, concurrent invocation, a 503 that yields exit 1, and retry. The local test does not exercise DSM's task-account environment.
+
+The scheduler tests also simulate DSM abnormal-exit notifications through the wrapper output and exit status. Test missing and stale live-success records, failure, dry-run, lock skip and live recovery. Keep actual email delivery and watchdog behavior during a NAS outage separate from local evidence.
+
+## SQLite recovery checks
+
+Run `./tools/test-local -q tests/test_sqlite_state.py`. The tests use temporary deployments, committed WAL data and a synthetic Immich album. They cover backup and integrity checks, isolated restore, preservation before rollback, lock contention, library mismatches and corrupted bundles. The restored pending update is replayed twice to verify it preserves a manual addition without duplicating writes.
+
+
+## Release rehearsal
+
+Run the [Release image workflow](../.github/workflows/release.yml) with publish unchecked and the target architecture. A release-tooling push on a feature branch also exercises the AMD64 rehearsal. On a matching local Docker engine, run `./tools/release-candidate v0.1.0 arm64 /path/to/private-output` after the locked developer checks. The host needs Python for the synthetic scheduler fixture and util-linux flock for the native lock. The candidate runs the existing offline checks against the exact built image and exports a private archive. The Compose smoke test also renders a synthetic digest-pinned overlay and verifies the absence of a build definition. A rehearsal exercises no GHCR credentials and produces no registry digest.
