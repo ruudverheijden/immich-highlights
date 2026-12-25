@@ -80,7 +80,10 @@ def test_preflight_validates_without_starting_service(deployment):
     assert result.returncode == 0, result.stderr
     assert b"Preflight passed" in result.stdout
     assert not (project / "db" / "scorer.db").exists()
-    assert "run" not in (project / "calls.jsonl").read_text()
+    calls = [
+        json.loads(line) for line in (project / "calls.jsonl").read_text().splitlines()
+    ]
+    assert all("run" not in call for call in calls)
 
 
 def test_job_exit_is_preserved_and_failure_releases_lock(deployment):

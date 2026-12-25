@@ -12,6 +12,8 @@ on:
       - tools/test-docker
       - tools/run-scheduled
       - tools/scheduler_smoke.py
+      - tests/test_nas_scheduler.py
+      - uv.lock
   workflow_dispatch:
     inputs:
       version:
