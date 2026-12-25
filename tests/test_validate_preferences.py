@@ -53,6 +53,10 @@ def test_frozen_review_uses_original_order_suppression_and_swaps(library, tmp_pa
     page = prepare(library, "week", tmp_path, ScoringConfig(), 4)
     assert library.read_bytes() == before
     body = page.read_text()
+    assert "<select" not in body
+    assert "★" in body and "Feest" in body and "Uitje" in body
+    assert body.count('class="stars"') == 4
+    assert body.count('class="events"') == 4
     assert "https://" not in body and "baseline" not in body
     order = re.findall(r"thumbnails/private-(.).jpg", body)
     assert sorted(order) == list("abcd")

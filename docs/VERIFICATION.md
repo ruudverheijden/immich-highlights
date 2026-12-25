@@ -215,3 +215,7 @@ Compared with clean a7f596d. Eight focused tests passed. In an isolated copy Bla
 Synthetic SQLite tests covered equal scores, a suppressed preferred photo, an existing swap, ambiguous annotations, mismatched studies and invalid ratings. The annotated fixture counted one correct pair, two false merges and one false split. In isolated headless Chrome, four synthetic thumbnails exercised required fields and local autosave. The browser test intercepted the generated download blob and passed its contents to the compare CLI. Both selections contained two picks with one replacement. Saving through an operating system download dialog was not tested.
 
 No private library, independent human ratings, hosted CI or Docker run for this developer-only change. The cap indicator cannot establish unseen coverage. Keep the current selection defaults pending independent evidence.
+
+### DATA-02 · Quick rating controls
+
+Black and Flake8 passed in an isolated copy. Python pytest passed 184 tests in 18.56 s and tools/test-local passed 184 in 5.57 s. A synthetic Chrome session restored a prior rating and code, clicked stars, created and reused a numbered event, cleared a code, navigated to missing ratings, rated from zoom with the keyboard and verified the download payload. The active local study was regenerated with the same study identifier and ordered photo references. In-app browser reload and actual saved answers were not inspected.

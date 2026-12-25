@@ -20,9 +20,9 @@ By default the comparison uses a minimum incoming score of 50 and a maximum drop
 ## Rate the photos
 
 1. Open the printed `review/study-<id>.html` in your browser. Keep its matching JSON file and thumbnails together. The order is randomized. The page hides scores, detected groups and both selections.
-2. Rate every photo, including similar shots. Use 1 or 2 for rejects, 3 for neutral and 4 or 5 for photos you would keep.
-3. Give photos from the same real event the same short code, such as A or B. Use distinct codes for different events. Codes are case-sensitive. Leave uncertain events blank. Avoid names or places.
-4. Choose **Download ratings**. Save the resulting file under `review/`. Replace ID below with the shared identifier from the filenames.
+2. Click a star or press 1–5 to rate the outlined photo and advance. Clicking a star keeps the current photo active. Rate every photo, including similar shots. Use 1 or 2 for rejects, 3 for neutral and 4 or 5 for photos you would keep.
+3. Use the same event button for photos from one occasion. Use + Feest 2 for a second party or Eigen code for a custom label. Click a selected button again to clear it. Use distinct codes for different events. Codes are case-sensitive. Leave uncertain events blank. Avoid names or places.
+4. Choose **Download beoordelingen**. Save the resulting file under `review/`. Replace ID below with the shared identifier from the filenames.
 
 ```sh
 .venv/bin/python -m tools.validate_preferences compare \

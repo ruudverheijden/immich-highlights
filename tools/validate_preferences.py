@@ -4,7 +4,6 @@ import argparse
 from collections import Counter
 from contextlib import closing
 from dataclasses import replace
-import html
 import json
 from pathlib import Path
 import random
@@ -14,6 +13,7 @@ from uuid import uuid4
 
 from src.scoring_engine import ScoringConfig, load_scoring_config
 from src.selection import select_album
+from tools.preference_page import render_page
 
 
 def snapshot(conn, bucket, config, cap=None):
@@ -81,28 +81,19 @@ def prepare(db, bucket, directory, config, cap=None):
         raise ValueError("Candidate cap must be positive")
     with closing(sqlite3.connect(db.resolve().as_uri() + "?mode=ro", uri=True)) as conn:
         keys, data = snapshot(conn, bucket, config, cap)
-    cards = []
-    for i, key in enumerate(keys):
+    filenames = []
+    for key in keys:
         if not re.fullmatch(r"[a-zA-Z0-9_-]+", key):
             raise ValueError("Unexpected thumbnail identifier")
         file = directory / "thumbnails" / f"{key}.jpg"
         if not file.is_file() or not file.stat().st_size:
             raise ValueError("Export local thumbnails for the complete bucket first")
-        cards.append(f"""<article>
-          <img loading="lazy" src="thumbnails/{html.escape(file.name)}"
-               alt="Photo {i+1}">
-          <label>Photo {i+1} · Rating
-          <select required><option value="">Unrated</option>
-          <option value="1">1 · Reject</option><option value="2">2 · Reject</option>
-          <option value="3">3 · Neutral</option><option value="4">4 · Keep</option>
-          <option value="5">5 · Highlight</option></select></label>
-          <label>Event <input maxlength="40" placeholder="Optional code"></label>
-          </article>""")
+        filenames.append(file.name)
     name = "study-" + data["study"]
     (directory / f"{name}.json").write_text(json.dumps(data), encoding="utf-8")
     page = directory / f"{name}.html"
     page.write_text(
-        PAGE.replace("@ID@", data["study"]).replace("@CARDS@", "".join(cards)),
+        render_page(data["study"], filenames),
         encoding="utf-8",
     )
     return page
@@ -193,57 +184,6 @@ def evaluate(data, answers):
             false_splits=pairs(Counter(a for a, _ in aligned)) - together,
         ),
     )
-
-
-PAGE = """<!doctype html><html lang="en"><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Blind photo review</title>
-<style>
-body{font:16px system-ui;background:#f4f4ef;color:#162e32;margin:3vw}
-main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));
-gap:18px}article{padding:12px;background:white;border-radius:12px}
-img{width:100%;height:280px;object-fit:contain;background:#14282c;border-radius:6px}
-label,header{display:flex;justify-content:space-between;align-items:center;padding:8px;
-gap:8px;flex-wrap:wrap}header{position:sticky;top:0;background:#f4f4ef}
-select,input,button{padding:8px;font:inherit;border:1px solid #71898b;border-radius:6px}
-button{color:white;background:#12675d;cursor:pointer}
-</style><h1>Blind photo review</h1>
-<p>Rate every photo before comparing the selections. Give photos from the same
-event the same short code. Leave uncertain events blank. Ratings stay local.</p>
-<form><header><output></output><button>Download ratings</button></header>
-<main>@CARDS@</main></form>
-<script>
-const study="@ID@", cards=[...document.querySelectorAll("article")];
-const form=document.querySelector("form"), key="blind-"+study;
-const read=()=>cards.map(card=>({score:Number(card.querySelector("select").value),
-event:card.querySelector("input").value.trim()}));
-let saved=true;
-try {
-  const prior=JSON.parse(localStorage.getItem(key)||"[]");
-  cards.forEach((card,i)=>{
-    card.querySelector("select").value=prior[i]?.score||"";
-    card.querySelector("input").value=prior[i]?.event||"";
-  });
-} catch { saved=false; }
-function update(){
-  const ratings=read();
-  try { localStorage.setItem(key,JSON.stringify(ratings)); } catch { saved=false; }
-  document.querySelector("output").textContent=ratings.filter(r=>r.score).length+
-    " / "+cards.length+" rated"+(saved?"":" · Autosave unavailable");
-}
-form.oninput=update;
-update();
-form.onsubmit=e=>{
-  e.preventDefault();
-  const json=JSON.stringify({study,ratings:read()});
-  const blob=new Blob([json],{type:"application/json"});
-  const link=document.createElement("a");
-  link.href=URL.createObjectURL(blob);
-  link.download="ratings-"+study+".json";
-  link.click();
-  setTimeout(()=>URL.revokeObjectURL(link.href),1000);
-};
-</script></html>"""
 
 
 def main():
