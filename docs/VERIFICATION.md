@@ -219,3 +219,9 @@ No private library, independent human ratings, hosted CI or Docker run for this 
 ### DATA-02 · Quick rating controls
 
 Black and Flake8 passed in an isolated copy. Python pytest passed 184 tests in 18.56 s and tools/test-local passed 184 in 5.57 s. A synthetic Chrome session restored a prior rating and code, clicked stars, created and reused a numbered event, cleared a code, navigated to missing ratings, rated from zoom with the keyboard and verified the download payload. The active local study was regenerated with the same study identifier and ordered photo references. In-app browser reload and actual saved answers were not inspected.
+
+### Phase 4C closeout · Three blind comparisons
+
+Completed two 100-photo studies and one 40-photo review covering the union of two 30-photo selections from a third 100-candidate window. The windows had disjoint asset IDs and checksums. The first study was exploratory and the second and third held the compared rules fixed before ratings. Private photos, rating exports and local databases were kept outside Git. See [the results and limitations](MOMENT_SELECTION_RESEARCH.md) and [the ranking decision](decisions/README.md).
+
+Rechecked cb5ebf9 with the closeout documentation in an isolated copy. Black and Flake8 passed. Python pytest passed 184 tests in 18.72 s and tools/test-local passed 184 in 5.46 s. The CPU golden gate passed with recall 1.000, one selected reject and Spearman 0.750. The closeout used saved study inputs and made no new live Immich requests. Docker was left to the hosted workflow.

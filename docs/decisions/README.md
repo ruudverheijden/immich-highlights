@@ -61,3 +61,7 @@ SEL-01 and SEL-02 share one stable score ranking. Apply diversity after deduplic
 ## 0009 · Freeze the comparison before collecting preferences
 
 For DATA-02, use a read-only SQLite snapshot of a completed bucket and existing local preview files. Generate both selections with the same post-deduplication candidates, tie order and pick count. Retain suppressed photos in the blind questionnaire to separate upstream exclusions from selection misses. Bind the answer file to the randomized study and reject incomplete ratings. Manual events remain optional and separate from inferred groups. Keep existing browser labels from scored reports out of the blind comparison to avoid exposing prior judgements.
+
+## 0010 · Keep stable score order after blind validation
+
+For SEL-02, retain candidate order for equal scores, time-based event grouping and the current duplicate representative rules. YOLO subject area improved some picks in the initial window. The duplicate benefit reversed in the second window. The ranking tie rule with diversity gained one five-star pick in the second window and lost one in the third, where it also increased concentration. Two GPS variants left album membership unchanged in the windows tested. See [the three comparisons](../MOMENT_SELECTION_RESEARCH.md).
