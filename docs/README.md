@@ -7,6 +7,7 @@ Start with the [user guide](../README.md) for configuration or [AGENTS.md](../AG
 | Pick a change | [Roadmap](ROADMAP.md) and [requirements](REQUIREMENTS.md) | One observable outcome and an ID |
 | Trace behavior | [Architecture](ARCHITECTURE.md) and [data model](DATA_MODEL.md) | Affected stages and persisted state |
 | Fix a regression | [Testing](TESTING.md) and [QA skill](../.agents/skills/immich-highlights-qa/SKILL.md) | A reproducer, fix and test results |
+| Validate preferences | [Blind review](PREFERENCE_VALIDATION.md) | Matched selections and manual event comparison |
 | Compare rankings | [Scoring](SCORING.md) and [scoring skill](../.agents/skills/immich-highlights-scoring/SKILL.md) | Comparable runs and changes in selection |
 | Prepare an upgrade | [Operations](OPERATIONS.md) and [release skill](../.agents/skills/immich-highlights-release/SKILL.md) | Readiness, upgrade and rollback steps |
 | Handle personal data | [Privacy](PRIVACY.md) and [security reporting](../SECURITY.md) | Sanitized examples and scoped access |

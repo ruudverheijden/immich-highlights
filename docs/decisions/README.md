@@ -57,3 +57,7 @@ For the next phase compare identical candidate sets and album sizes. Seek more r
 ## 0008 · Make bounded event diversity opt-in
 
 SEL-01 and SEL-02 share one stable score ranking. Apply diversity after deduplication and preserve the original score and components for review. Keep the existing default until independent evaluation supports a change. The provisional floor of 50 matches the default base score. A five-point drop is smaller than one default rating step. Neither value establishes photographic quality. Store the paired replacements per bucket so a dry-run can explain changes without contacting Immich again.
+
+## 0009 · Freeze the comparison before collecting preferences
+
+For DATA-02, use a read-only SQLite snapshot of a completed bucket and existing local preview files. Generate both selections with the same post-deduplication candidates, tie order and pick count. Retain suppressed photos in the blind questionnaire to separate upstream exclusions from selection misses. Bind the answer file to the randomized study and reject incomplete ratings. Manual events remain optional and separate from inferred groups. Keep existing browser labels from scored reports out of the blind comparison to avoid exposing prior judgements.

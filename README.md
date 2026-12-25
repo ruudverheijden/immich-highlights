@@ -487,6 +487,13 @@ The export downloads thumbnails to `review/thumbnails/` using `IMMICH_API_KEY`,
 so the report does not depend on browser authentication or remote thumbnail
 URLs. Use `--no-download-thumbnails` if you prefer direct Immich thumbnail URLs.
 
+### Blind preference check
+
+Compare score-only and diverse picks using a completed bucket and its local
+thumbnails. The [blind review guide](docs/PREFERENCE_VALIDATION.md) shows how
+to rate photos in random order, mark real events and identify missed favorites.
+This developer tool runs offline and leaves your albums unchanged.
+
 ## Local Development
 
 See the [project guide](docs/README.md) for requirements, architecture,
