@@ -17,6 +17,6 @@ Use [requirements](REQUIREMENTS.md) for current behavior and [verification](VERI
 | 5A · Scheduler | [NAS one-shot scheduler](PHASE_5_PLAN.md) | Local Compose and native-lock checks. DSM task-account verification remains open |
 | 5B · Monitoring | [Failed and missed runs](OPERATIONS.md#failed-and-missed-runs) | Local alert statuses, stale-run detection and recovery. DSM email delivery remains open |
 | 5C · Recovery | [SQLite backup, restore and rollback](OPERATIONS.md#sqlite-backup-restore-and-rollback) | Local restoration, reversible replacement and pending-album replay. NAS restore timing remains open |
-| 5D · Release automation | [GHCR workflow and NAS digest pin](OPERATIONS.md#release-images-with-github-actions) | Local candidate rehearsal and archive verification. Hosted dispatch, registry publication and NAS promotion remain open |
+| 5D · Release automation | [GHCR workflow and NAS digest pin](OPERATIONS.md#release-images-with-github-actions) | Local ARM64 and hosted AMD64 rehearsals passed. GHCR publication and NAS promotion remain open |
 
 Review ambiguous creation recovery under SYNC-02. Keep deployment blocked while the P0 checks fail. Preserve local scoring edits independently of the packaging work.

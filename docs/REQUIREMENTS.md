@@ -24,7 +24,7 @@ Status follows the latest [verification record](VERIFICATION.md). Implemented me
 | SYNC-02 | Repeated successful syncs avoid redundant writes and interrupted changes can recover. | Partial | Existing IDs and pending additions recover after SQLite restore and replay. A lost create response without an ID still needs operator review |
 | DATA-02 | Blindly rate a frozen album with stars, keyboard shortcuts and reusable event buttons and compare personal preferences and manual events at equal selection size. | Implemented | Synthetic SQLite and Chrome checks plus three completed private blind reviews. |
 | DATA-01 | Review explains selections separately for intersecting album windows. | Implemented | Reversed windows, SQLite, scoped HTML and empty rerun |
-| QA-01 | Local and hosted checks use the same locked environment and verify Docker startup. | Partial | Phase 2C local suite and packaging pass. Hosted run pending |
+| QA-01 | Local and hosted checks use the same locked environment and verify Docker startup. | Implemented | Phase 5 local checks and hosted AMD64 CI and release rehearsal |
 | PRIV-01 | Keep personal data and response bodies out of routine diagnostics. | Implemented | Synthetic log markers, invalid upstream JSON and scheduler notification redaction |
 
 The open ranking decision concerns equivalent scores. Manual members and empty selections follow decision 0003. Document decisions [here](decisions/README.md) once agreed.
