@@ -14,3 +14,4 @@ scoring.toml
 htmlcov/
 .pytest_cache/
 .run.lock
+docker-compose.release.yml

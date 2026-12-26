@@ -1,0 +1,47 @@
+#!/bin/sh
+# Build and test one native release candidate. This command never publishes.
+set -eu
+cd "$(dirname "$0")/.."
+if [ "$#" -ne 3 ]; then
+    echo 'Usage: release-candidate VERSION amd64|arm64 OUTPUT_DIRECTORY' >&2
+    exit 64
+fi
+version=$1
+arch=$2
+output=$3
+if ! printf '%s\n' "$version" | grep -Eq '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'; then
+    echo 'Expected a version in vMAJOR.MINOR.PATCH form' >&2
+    exit 64
+fi
+case "$(docker info --format '{{.OSType}}/{{.Architecture}}'):$arch" in
+    linux/x86_64:amd64|linux/amd64:amd64|linux/aarch64:arm64|linux/arm64:arm64) ;;
+    *) echo 'The selected architecture requires a matching native Linux Docker engine' >&2; exit 64 ;;
+esac
+image="immich-highlights-candidate:$version-$arch"
+revision=$(git rev-parse HEAD)
+worktree=clean
+if [ -n "$(git status --porcelain)" ]; then worktree=modified; fi
+source_url=https://github.com/${GITHUB_REPOSITORY:-ruudverheijden/immich-highlights}
+mkdir -p "$output"
+docker buildx build --platform "linux/$arch" --load -t "$image" \
+    --label "org.opencontainers.image.source=$source_url" \
+    --label "org.opencontainers.image.revision=$revision" \
+    --label "io.immich-highlights.worktree=$worktree" \
+    --label "org.opencontainers.image.version=${version#v}" .
+test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$image")" = "linux/$arch"
+image_id=$(docker image inspect --format '{{.Id}}' "$image")
+./tools/test-docker --existing "$image"
+python3 tools/scheduler_smoke.py "$image"
+test "$(docker image inspect --format '{{.Id}}' "$image")" = "$image_id"
+docker run --rm --network none "$image" python -c '
+import importlib.metadata
+for dist in sorted(importlib.metadata.distributions(), key=lambda d: d.name.lower()):
+    print(f"{dist.name}=={dist.version}")
+' > "$output/python-packages.txt"
+printf '%s\n' "$image_id" > "$output/image-id.txt"
+printf '%s\n' "$revision" > "$output/revision.txt"
+printf '%s\n' "$worktree" > "$output/worktree.txt"
+printf '%s\n' "$image" > "$output/local-tag.txt"
+printf '%s\n' "linux/$arch" > "$output/platform.txt"
+docker image save --output "$output/candidate.tar" "$image"
+printf 'Verified %s for %s (%s)\n' "$image" "$revision" "$image_id"

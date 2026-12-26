@@ -1,0 +1,150 @@
+name: Release image
+
+on:
+  push:
+    branches:
+      - 'feature/**'
+    paths:
+      - .github/workflows/release.yml
+      - Dockerfile
+      - docker-compose.release.yml.example
+      - tools/release-candidate
+      - tools/test-docker
+      - tools/run-scheduled
+      - tools/scheduler_smoke.py
+      - tests/test_nas_scheduler.py
+      - uv.lock
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version in vMAJOR.MINOR.PATCH form
+        required: true
+        default: v0.1.0
+        type: string
+      architecture:
+        description: NAS CPU architecture
+        required: true
+        default: amd64
+        type: choice
+        options:
+          - amd64
+          - arm64
+      publish:
+        description: Publish to GHCR after verification
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: image-release-${{ github.ref }}-${{ inputs.version || 'v0.1.0' }}-${{ inputs.architecture || 'amd64' }}
+  cancel-in-progress: false
+
+jobs:
+  candidate:
+    runs-on: ${{ inputs.architecture == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+      - name: Validate release source
+        if: github.event_name == 'workflow_dispatch' && inputs.publish
+        run: test "$GITHUB_REF" = refs/heads/main
+      - name: Install locked developer environment and test
+        run: |
+          python -m pip install uv==0.12.0
+          uv lock --check
+          uv sync --locked --extra dev
+          ./tools/test-local
+      - name: Build, test and export the exact candidate
+        env:
+          RELEASE_VERSION: ${{ inputs.version || 'v0.1.0' }}
+          RELEASE_ARCH: ${{ inputs.architecture || 'amd64' }}
+        run: ./tools/release-candidate "$RELEASE_VERSION" "$RELEASE_ARCH" "$RUNNER_TEMP/candidate"
+      - name: Confirm the exported image can be loaded
+        env:
+          RELEASE_PUBLISH: ${{ github.event_name == 'workflow_dispatch' && inputs.publish && 'true' || 'false' }}
+        run: |
+          candidate="$RUNNER_TEMP/candidate"
+          docker image rm "$(cat "$candidate/local-tag.txt")"
+          docker image load --input "$candidate/candidate.tar"
+          test "$(docker image inspect --format '{{.Id}}' "$(cat "$candidate/local-tag.txt")")" = "$(cat "$candidate/image-id.txt")"
+          if [ "$RELEASE_PUBLISH" = false ]; then
+            echo "Rehearsal complete. GHCR publication skipped." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          {
+            echo "### Verified candidate"
+            printf -- '- Revision: %s\n' "$(cat "$candidate/revision.txt")"
+            printf -- '- Platform: %s\n' "$(cat "$candidate/platform.txt")"
+            printf -- '- Local image ID: %s\n' "$(cat "$candidate/image-id.txt")"
+            echo '<details><summary>Python dependencies</summary>'
+            echo
+            echo '```text'
+            cat "$candidate/python-packages.txt"
+            echo '```'
+            echo '</details>'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Transfer the tested image to the publish job
+        if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: verified-image
+          path: ${{ runner.temp }}/candidate/
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
+    needs: candidate
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-image
+          path: ${{ runner.temp }}/candidate
+      - name: Publish the tested image and record its digest
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_VERSION: ${{ inputs.version || 'v0.1.0' }}
+          RELEASE_ARCH: ${{ inputs.architecture || 'amd64' }}
+        run: |
+          set -euo pipefail
+          candidate="$RUNNER_TEMP/candidate"
+          test "$(cat "$candidate/revision.txt")" = "$GITHUB_SHA"
+          test "$(cat "$candidate/worktree.txt")" = clean
+          test "$(cat "$candidate/platform.txt")" = "linux/$RELEASE_ARCH"
+          local_tag=$(cat "$candidate/local-tag.txt")
+          image_id=$(cat "$candidate/image-id.txt")
+          docker image load --input "$candidate/candidate.tar"
+          test "$(docker image inspect --format '{{.Id}}' "$local_tag")" = "$image_id"
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          tag="$image:$RELEASE_VERSION-$RELEASE_ARCH"
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io >/dev/null' EXIT
+          if response=$(docker buildx imagetools inspect "$tag" 2>&1); then
+            echo "Version tag already exists. Use a new version."
+            exit 1
+          fi
+          if ! grep -qi 'not found' <<< "$response"; then
+            echo "Could not verify that the registry tag is available."
+            exit 1
+          fi
+          docker image tag "$local_tag" "$tag"
+          docker image push "$tag" | tee "$RUNNER_TEMP/ghcr-push.log"
+          digest=$(sed -nE 's/.*digest: (sha256:[0-9a-f]{64}).*/\1/p' "$RUNNER_TEMP/ghcr-push.log")
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          pin="$image@$digest"
+          docker pull --platform "linux/$RELEASE_ARCH" "$pin"
+          test "$(docker image inspect --format '{{.Id}}' "$pin")" = "$image_id"
+          printf '### Published image\n\n- Tag: %s\n- NAS pin: %s\n- Revision: %s\n- Platform: linux/%s\n' \
+            "$tag" "$pin" "$GITHUB_SHA" "$RELEASE_ARCH" >> "$GITHUB_STEP_SUMMARY"

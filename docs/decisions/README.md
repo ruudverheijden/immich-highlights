@@ -65,3 +65,11 @@ For DATA-02, use a read-only SQLite snapshot of a completed bucket and existing 
 ## 0010 · Keep stable score order after blind validation
 
 For SEL-02, retain candidate order for equal scores, time-based event grouping and the current duplicate representative rules. YOLO subject area improved some picks in the initial window. The duplicate benefit reversed in the second window. The ranking tie rule with diversity gained one five-star pick in the second window and lost one in the third, where it also increased concentration. Two GPS variants left album membership unchanged in the windows tested. See [the three comparisons](../MOMENT_SELECTION_RESEARCH.md).
+
+## 0011 · Preserve SQLite state before replacing a live database
+
+Use SQLite's backup API under the scheduler's advisory lock so committed WAL pages travel with the album mappings and pending additions. Store a checksum and library label in a manifest written after validation. Restore to a new deployment for rehearsals. Replacing an existing database requires a separate preservation bundle. Image pinning and Immich membership reconciliation stay explicit steps because database restoration cannot replay or undo remote changes.
+
+## 0012 · Publish the tested image and pin its digest on the NAS
+
+Build and exercise one architecture per release workflow run. Keep candidate and publish permissions separate. The optional publishing job loads the tested archive, checks the configuration ID and verifies it again after pulling the pushed manifest by digest. NAS deployments use that digest through an optional Compose overlay that removes the local build definition. An explicit pull and preflight precede an operator-approved switch.

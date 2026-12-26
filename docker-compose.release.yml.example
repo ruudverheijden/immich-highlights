@@ -1,0 +1,5 @@
+services:
+  photo-scorer:
+    build: !reset null
+    image: ${IMMICH_HIGHLIGHTS_IMAGE:?Set IMMICH_HIGHLIGHTS_IMAGE to a tested digest}
+    pull_policy: never

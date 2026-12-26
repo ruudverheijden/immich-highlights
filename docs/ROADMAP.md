@@ -14,6 +14,9 @@ Use [requirements](REQUIREMENTS.md) for current behavior and [verification](VERI
 | 4A · Locally verified | SEL-02 detection and measurement | Synthetic capture sequences, bucket coverage and unchanged selection |
 | 4B · Locally verified | SEL-02 diversity | Compare event coverage and concentration against score-only selection at equal album size |
 | 4C · Complete | DATA-02 blind validation and SEL-02 evaluation | Three rated windows compared at equal album size. Retain the current tie order, duplicate rules and event defaults. See [the results](MOMENT_SELECTION_RESEARCH.md) |
-| 5 · Operations | Scheduling, monitoring, recovery and release automation | Demonstrated restore, supported architectures and repeatable release process |
+| 5A · Scheduler | [NAS one-shot scheduler](PHASE_5_PLAN.md) | Local Compose and native-lock checks. DSM task-account verification remains open |
+| 5B · Monitoring | [Failed and missed runs](OPERATIONS.md#failed-and-missed-runs) | Local alert statuses, stale-run detection and recovery. DSM email delivery remains open |
+| 5C · Recovery | [SQLite backup, restore and rollback](OPERATIONS.md#sqlite-backup-restore-and-rollback) | Local restoration, reversible replacement and pending-album replay. NAS restore timing remains open |
+| 5D · Release automation | [GHCR workflow and NAS digest pin](OPERATIONS.md#release-images-with-github-actions) | Local ARM64 and hosted AMD64 rehearsals passed. GHCR publication and NAS promotion remain open |
 
 Review ambiguous creation recovery under SYNC-02. Keep deployment blocked while the P0 checks fail. Preserve local scoring edits independently of the packaging work.

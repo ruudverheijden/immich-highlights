@@ -225,3 +225,41 @@ Black and Flake8 passed in an isolated copy. Python pytest passed 184 tests in 1
 Completed two 100-photo studies and one 40-photo review covering the union of two 30-photo selections from a third 100-candidate window. The windows had disjoint asset IDs and checksums. The first study was exploratory and the second and third held the compared rules fixed before ratings. Private photos, rating exports and local databases were kept outside Git. See [the results and limitations](MOMENT_SELECTION_RESEARCH.md) and [the ranking decision](decisions/README.md).
 
 Rechecked cb5ebf9 with the closeout documentation in an isolated copy. Black and Flake8 passed. Python pytest passed 184 tests in 18.72 s and tools/test-local passed 184 in 5.46 s. The CPU golden gate passed with recall 1.000, one selected reject and Spearman 0.750. The closeout used saved study inputs and made no new live Immich requests. Docker was left to the hosted workflow.
+
+## Phase 5A · Scheduler prototype
+
+Starting revision 72ff13b. The configured Immich host refused the read-only SSH connection on the default port. The DSM version, Container Manager version, NAS CPU architecture, deployment path and scheduler-account permissions could not be verified. No task was installed and the tests made no live Immich requests.
+
+The initial real Compose trial exposed that Compose 5.8.1 rejects `run --no-build`. The wrapper now checks the local service image and uses `run --pull never`. Shell syntax, Black and Flake8 passed. Three focused scheduler cases passed. The isolated development suite passed 187 tests in 20.27 s and tools/test-local passed 187 in 6.81 s.
+
+A freshly built Linux ARM64 image passed the existing offline Docker smoke test. The real Compose scheduler smoke test passed with an internal HTTP stub and a temporary SQLite database. Preflight ran without starting the scorer. One scorer wrote three bucket scores and zero album mappings in dry-run. A second invocation skipped while the first held the lock. HTTP 503 propagated as exit 1 and a subsequent run succeeded. On macOS, the Compose test substituted a Python fcntl adapter for the flock command. A separate network-disabled Linux container verified contention and lock release with native util-linux flock 2.41.5 and a simulated Docker CLI. Native flock with real Compose is configured as a hosted CI check. The DSM task and its notifications remain untested.
+
+## Phase 5B · Run monitoring
+
+Verified abnormal-exit summaries for failed scorer invocations and the separate freshness check. Four focused scheduler cases passed. The isolated development copy passed Black and Flake8, Python pytest with 188 tests in 21.67 s, and tools/test-local with 188 tests in 7.61 s. Shell syntax and git diff checks passed.
+
+Synthetic scheduler tests exercised empty and overdue live history, invalid timestamps and mode values, successful dry-runs, a failed scorer that returned exit 17, overlapping runs and successful live recovery. Only a successful live run refreshed the watchdog timestamp. The captured notifications excluded synthetic secret markers. A network-disabled Linux run used native flock and a simulated Docker CLI to confirm missing-run, failure and recovery output.
+
+The real Compose smoke test passed against the phase 5A image on Linux ARM64, an internal Immich stub and a temporary SQLite database. The job succeeded in dry-run, a concurrent run skipped, a simulated HTTP 503 emitted a sanitized failure with exit 1, and retry succeeded. The watchdog still alerted because no live run had succeeded. The macOS host used the same fcntl lock adapter as phase 5A. DSM scheduling and actual email delivery remain pending. A freshness check running on the NAS cannot detect an outage of the NAS itself.
+
+## Phase 5C · SQLite recovery
+
+Five focused recovery cases passed. In an isolated locked development copy Black left 48 files unchanged, Flake8 passed, Python pytest passed 193 tests in 21.67 s and tools/test-local passed 193 in 8.16 s. Documentation links and git diff checks passed.
+
+Temporary deployments verified committed WAL pages, SQLite integrity and checksum validation, retention of mapped album IDs and pending additions, an isolated restore, and replacement of a valid database after preserving its newer state. Digests for the compatible and outgoing images were represented by synthetic values. The test rejected lock contention, a different library label, an existing backup destination, a corrupt bundle and missing inputs. Replaying a restored pending album update against a synthetic server removed one obsolete managed member, preserved the manual addition and made no redundant write on the second pass.
+
+The rehearsal verified local database rollback. No actual image downgrade, live Immich write, off-NAS transfer or DSM restore duration was exercised.
+
+## Phase 5D · Release rehearsal
+
+Local rehearsal from 72ff13b with phase 5 working-tree changes. uv lock resolved 58 locked packages. Black and Flake8 passed. Python pytest passed 194 tests in 23.62 s and tools/test-local passed 194 in 8.41 s. The focused scheduler and SQLite recovery checks passed 10 tests. Actionlint 1.7.7 passed for the release workflow.
+
+Built and tested v0.1.0 ARM64 on a native Linux ARM64 Docker engine. The workflow's shared candidate command passed bundled CPU inference, offline stub synchronization, retry and HTTP 503 handling, and the Compose scheduler smoke. This Mac host used the existing fcntl adapter for flock during the Compose scheduler test. A rendered synthetic digest pin retained the database mount and removed the Compose build definition. A scheduler test rejected a tag in release mode.
+
+The image archive was saved, its local tag removed and the archive reloaded. The same configuration ID sha256:61c992d597dabba87812c49f96c270409e511c430917809e974a8c55ef7dcebb was present after reload. The image was approximately 1.85 GB unpacked. This is a local image ID. No registry manifest digest was produced. No GitHub workflow dispatch, GHCR authentication or push, AMD64 candidate run, NAS promotion or NAS rollback was performed for this rehearsal. Confirm the bundled model's redistribution terms and the NAS architecture before the first publication.
+
+### Hosted phase 5 closeout
+
+The [initial release rehearsal](https://github.com/ruudverheijden/immich-highlights/actions/runs/51843627078) stopped before the image build. A scheduler test searched for the text `run` anywhere in the invocation log and matched the GitHub runner's temporary path. Reproduced locally with a path containing `runner` and corrected the test to check individual command arguments. All five focused scheduler tests then passed.
+
+For revision e023c2e, [GitHub CI](https://github.com/ruudverheijden/immich-highlights/actions/runs/51843805109) passed the Python and Docker jobs. The [release rehearsal](https://github.com/ruudverheijden/immich-highlights/actions/runs/51843805208) passed the native AMD64 build, tests, archive export and image reload with identity verification. The artifact transfer and GHCR publish job were skipped. Registry publication and NAS scheduling, email delivery, upgrade and rollback remain deployment checks.

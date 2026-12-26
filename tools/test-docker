@@ -2,6 +2,11 @@
 # Use a synthetic Compose environment and no host data volumes.
 set -eu
 cd "$(dirname "$0")/.."
+existing=false
+if [ "${1-}" = --existing ]; then
+    existing=true
+    shift
+fi
 image=${1:-highlights-local-check}
 compose() {
     env -i PATH="$PATH" HOME="$HOME" IMMICH_API_KEY=fake IMMICH_API_URL="$1" \
@@ -18,7 +23,22 @@ assert service["environment"]["IMMICH_API_URL"] == "http://example.invalid:2283"
 assert service["environment"]["SCORER_DRY_RUN"] == "true"
 assert service.get("restart", "no") == "no"
 '
-docker build -t "$image" .
+pin="ghcr.io/example/highlights@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+env -i PATH="$PATH" HOME="$HOME" IMMICH_API_KEY=fake IMMICH_API_URL=http://example.invalid \
+    IMMICH_HIGHLIGHTS_IMAGE="$pin" docker compose --env-file /dev/null \
+    -f docker-compose.yml -f docker-compose.release.yml.example config --format json |
+    python3 -c '
+import json, sys
+service = json.load(sys.stdin)["services"]["photo-scorer"]
+assert service["image"] == sys.argv[1]
+assert "build" not in service
+assert service["pull_policy"] == "never"
+assert service["environment"]["SCORER_DB_PATH"] == "/app/db/scorer.db"
+assert {volume["target"] for volume in service["volumes"]} == {"/app/db"}
+' "$pin"
+if ! "$existing"; then
+    docker build -t "$image" .
+fi
 test "$(docker image inspect --format '{{json .Config.Cmd}}' "$image")" = '["python","app.py"]'
 docker run --rm --network none "$image" python app.py --help
 docker run --rm --network none -i "$image" python - < tools/docker_smoke.py

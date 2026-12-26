@@ -1,0 +1,197 @@
+#!/bin/sh
+# Launch or monitor one Compose service using the standard database directory.
+set -eu
+umask 077
+
+usage() {
+    echo 'Usage: run-scheduled [--check | --watch] DEPLOYMENT_DIRECTORY' >&2
+    exit 64
+}
+
+action=run
+case "${1-}" in
+    --check) action=check; shift ;;
+    --watch) action=watch; shift ;;
+esac
+[ "$#" -eq 1 ] || usage
+if ! cd -- "$1" 2>/dev/null; then
+    echo 'Alert: cannot access the deployment directory' >&2
+    exit 66
+fi
+deployment=$(pwd -P)
+monitor=db/.scheduler
+
+if [ "$action" = watch ]; then
+    hours=${IMMICH_HIGHLIGHTS_MAX_AGE_HOURS-36}
+    case "$hours" in
+        ''|0*|*[!0-9]*|????*) echo 'Alert: invalid monitoring interval' >&2; exit 64 ;;
+    esac
+    if ! { read -r last < "$monitor/last-live-success"; } 2>/dev/null; then
+        echo 'Alert: no successful live run has been recorded' >&2
+        exit 1
+    fi
+    now=$(date +%s)
+    case "$last" in
+        ''|0*|*[!0-9]*|????????????*) echo 'Alert: invalid live-run timestamp' >&2; exit 1 ;;
+    esac
+    if [ "$last" -gt "$now" ]; then
+        echo 'Alert: invalid live-run timestamp' >&2
+        exit 1
+    fi
+    if [ "$((now - last))" -ge "$((hours * 3600))" ]; then
+        echo "Alert: no successful live run in the last $hours hours" >&2
+        exit 1
+    fi
+    echo 'Monitoring OK: recent successful live run'
+    exit 0
+fi
+
+if ! mkdir -p "$monitor" 2>/dev/null; then
+    echo 'Alert: cannot create scheduler state directory' >&2
+    exit 73
+fi
+database=$(cd db && pwd -P)
+started=$(date +%s)
+image_id=unknown
+stage=configuration
+outcome=failed
+
+write_state() {
+    target=$1
+    content=$2
+    temp=$(mktemp "$monitor/.status.XXXXXXXX") || return 1
+    if ! printf '%s\n' "$content" > "$temp" || ! mv -f "$temp" "$monitor/$target"; then
+        rm -f "$temp"
+        return 1
+    fi
+}
+
+finish() {
+    status=$?
+    trap - EXIT
+    ended=$(date +%s)
+    duration=$((ended - started))
+    if [ "$duration" -lt 0 ]; then duration=0; fi
+    if [ "$outcome" = live-success ] && ! write_state last-live-success "$ended"; then
+        outcome=failed
+        stage=monitoring
+        status=74
+    fi
+    summary="outcome=$outcome stage=$stage exit=$status"
+    details="start_epoch=$started end_epoch=$ended duration_seconds=$duration image=$image_id"
+    if ! write_state "last-$outcome.log" "$summary $details"; then
+        echo 'Alert: cannot save scheduler status' >&2
+        if [ "$status" -eq 0 ]; then status=74; fi
+    fi
+    if [ "$outcome" = failed ]; then
+        echo "Alert: scheduled run failed ($summary)" >&2
+    else
+        echo "$summary $details"
+    fi
+    exit "$status"
+}
+
+if [ "$action" = run ]; then
+    trap finish EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+fi
+
+[ -f docker-compose.yml ] || {
+    echo 'Missing docker-compose.yml in deployment directory' >&2
+    exit 66
+}
+stage=lock
+command -v flock >/dev/null 2>&1 || {
+    echo 'The scheduler requires util-linux flock with -E support' >&2
+    exit 69
+}
+
+# The explicit Compose file and the lock use the same standard ./db mount.
+exec 9>>"$database/.run.lock"
+if flock -n -E 75 9; then
+    :
+else
+    status=$?
+    if [ "$status" -eq 75 ]; then
+        outcome=skipped
+        echo 'Skipped: another scheduled run holds the database lock'
+        exit 0
+    fi
+    echo 'Could not acquire the database lock' >&2
+    exit "$status"
+fi
+
+compose() {
+    if [ -f docker-compose.release.yml ]; then
+        set -- -f docker-compose.release.yml "$@"
+    fi
+    docker compose --project-directory "$deployment" -f docker-compose.yml "$@"
+}
+stage=image
+if ! image=$(compose config --images photo-scorer 2>/dev/null) || [ -z "$image" ]; then
+    echo 'Could not resolve a local image for the configured service' >&2
+    exit 69
+fi
+if [ -f docker-compose.release.yml ]; then
+    pin=${image##*@sha256:}
+    if [ "$pin" = "$image" ] || [ "${#pin}" -ne 64 ]; then
+        echo 'Release mode requires an image pinned by digest' >&2
+        exit 78
+    fi
+    case "$pin" in
+        *[!0-9a-f]*) echo 'Invalid release image digest' >&2; exit 78 ;;
+    esac
+fi
+if ! inspected=$(docker image inspect --format '{{.Id}}' "$image" 2>/dev/null); then
+    echo 'The configured service image must already exist locally' >&2
+    exit 69
+fi
+digest=${inspected#sha256:}
+case "$digest" in
+    ''|*[!0-9a-f]*) ;;
+    *) if [ "${#digest}" -eq 64 ]; then image_id="sha256:$digest"; fi ;;
+esac
+
+if [ "$action" = check ]; then
+    uname -sm
+    if [ -r /etc.defaults/VERSION ]; then
+        awk -F= '/^(productversion|buildnumber)=/ { print }' /etc.defaults/VERSION
+    fi
+    docker compose version --short
+    docker info --format '{{.OSType}}/{{.Architecture}}'
+    if ! compose config --quiet 2>/dev/null; then
+        echo "Invalid Compose configuration" >&2
+        exit 78
+    fi
+    echo 'Preflight passed: Compose, Docker API, local image, configuration and database lock'
+    exit 0
+fi
+
+stage=configuration
+# Docker Compose resolves environment and .env precedence. Filter the one
+# relevant value and explicitly pass it to the scorer so the recorded mode
+# matches its actual mode. Keep the unfiltered output out of task summaries.
+values=$(compose config --environment 2>/dev/null)
+mode=$(printf '%s\n' "$values" | awk -F= '
+    BEGIN { mode = "true" }
+    $1 == "SCORER_DRY_RUN" { mode = substr($0, index($0, "=") + 1) }
+    END { print mode }
+')
+unset values
+case "$mode" in
+    true|false) ;;
+    *) echo 'SCORER_DRY_RUN must be exactly true or false' >&2; exit 78 ;;
+esac
+
+# A stable container name avoids a second writer if Compose is interrupted
+# and its scorer container survives.
+checksum=$(printf '%s' "$database" | cksum)
+container="immich-highlights-${checksum%% *}"
+stage=scorer
+if compose run --rm -T --pull never --name "$container" \
+    -e "SCORER_DRY_RUN=$mode" photo-scorer >/dev/null 2>&1; then
+    if [ "$mode" = true ]; then outcome=dry-success; else outcome=live-success; fi
+else
+    exit "$?"
+fi
